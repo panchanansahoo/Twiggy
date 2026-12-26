@@ -1,6 +1,6 @@
 # Implementation plan
 
-v0.16.0 adds collaborative group food ordering with expiring invitation links, live SSE sync, and host-only checkout with second approval above ₹2,000. M6 retains the evaluation minimum in the [source README](../twiggy_genie_v1/README.md). See [requirements](REQUIREMENTS.md) for IDs and open assumptions, and [evaluation](EVALUATION_PLAN.md#verification-catalog) for test definitions.
+v1.0.0 prepares production deployment, hardening, CI/CD, and submission documentation. M6 retains the evaluation minimum in the [source README](../twiggy_genie_v1/README.md). See [requirements](REQUIREMENTS.md) for IDs and open assumptions, and [evaluation](EVALUATION_PLAN.md#verification-catalog) for test definitions.
 
 | Stage | Deliverable | Evidence needed to exit |
 | --- | --- | --- |
@@ -21,6 +21,7 @@ v0.16.0 adds collaborative group food ordering with expiring invitation links, l
 | v0.14.0 · Preference memory | PM01–PM04. Owner-scoped history, saved choices, SQL inference and whole-meal revalidation | [Preference checks](PREFERENCES.md#verify) and browser journey |
 | v0.15.0 · Voice and multilingual | VM01–VM04. English, Hindi, Hinglish and Bengali chat, Web Speech push-to-talk and playback, editable staging and button-only checkout approval | [Voice guide](VOICE.md), [multilingual tests](../apps/backend/tests/agent/test_languages.py) and [Playwright voice checks](../apps/web/tests/voice.spec.ts) |
 | v0.16.0 · Group ordering | GR01–GR04. Shared carts, expiring invites, participant isolation, SSE sync, shared/personal safety and host checkout with > ₹2,000 challenge | [Group guide](GROUPS.md), [PostgreSQL tests](../apps/backend/tests/groups/test_groups.py) and [Playwright group checks](../apps/web/tests/groups.spec.ts) |
+| v1.0.0 · Production & submission | Production Dockerfile, Render/Vercel configs, DB pooling/TLS, standalone worker, error webhook, CI/CD, full docs & verification | [Submission checklist](SUBMISSION_CHECKLIST.md), [known limitations](KNOWN_LIMITATIONS.md) and [progress](../PROGRESS.md) |
 | M6 · Assessment | End-to-end runner, redacted results, supplementary safety and concurrency checks, Compose instructions and reproducible CI | V01–V17 as applicable. Run at least 25 source intents end to end, target 40, publish denominators and unresolved cases in the local report. Verify clean setup |
 
 ## Prerequisites by milestone

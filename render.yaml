@@ -1,0 +1,45 @@
+# Render Blueprint for Twiggy Genie v1.0.0 (Backend + Streamable HTTP /mcp + Order Simulator).
+# Set all sync: false secrets in the Render dashboard. Do NOT commit credentials.
+# Note: Free-tier services sleep after inactivity; use a Starter or higher persistent plan
+# for reliable background order simulation and uninterrupted MCP evaluator access.
+services:
+  - type: web
+    name: twiggy-genie-api
+    runtime: docker
+    dockerfilePath: ./apps/backend/Dockerfile.prod
+    dockerContext: .
+    plan: starter
+    region: singapore
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DB_SSL_MODE
+        value: require
+      - key: DB_POOL_SIZE
+        value: "10"
+      - key: DB_MAX_OVERFLOW
+        value: "10"
+      - key: ORDER_WORKER_ENABLED
+        value: "true"
+      - key: POSTGRES_URL
+        sync: false
+      - key: POSTGRES_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: MCP_ALLOWED_HOSTS
+        sync: false
+      - key: GENIE_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ERROR_WEBHOOK_URL
+        sync: false

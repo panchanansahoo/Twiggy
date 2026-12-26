@@ -1,5 +1,8 @@
+import asyncio
+from datetime import UTC, datetime
 from http import HTTPStatus
 
+import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -18,6 +21,31 @@ def error_response(
         status_code=status,
         headers=headers,
     )
+
+
+def _report_error(webhook_url: str, error_type: str, req_id: str, version: str) -> None:
+    """Best-effort sanitized error hook. Never includes headers, bodies, paths, or secrets."""
+
+    async def send() -> None:
+        payload = {
+            "service": "twiggy-genie-api",
+            "version": version,
+            "level": "error",
+            "error_type": error_type,
+            "request_id": req_id,
+            "time": datetime.now(UTC).isoformat(),
+        }
+        try:
+            async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
+                await client.post(webhook_url, json=payload)
+        except Exception:
+            pass
+
+    try:
+        task = asyncio.create_task(send())
+        task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+    except RuntimeError:
+        pass
 
 
 def register_errors(app: FastAPI) -> None:
@@ -46,5 +74,10 @@ def register_errors(app: FastAPI) -> None:
         try:
             return await call_next(request)
         except Exception as exc:
-            logger.error("request.failed", extra={"error_type": type(exc).__name__})
+            error_type = type(exc).__name__
+            logger.error("request.failed", extra={"error_type": error_type})
+            settings = getattr(request.app.state, "settings", None)
+            hook = settings.error_webhook_url.get_secret_value().strip() if settings else ""
+            if hook:
+                _report_error(hook, error_type, request_id.get(), request.app.version)
             return error_response(500, "INTERNAL_ERROR", "Internal server error")

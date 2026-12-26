@@ -2,7 +2,7 @@
 
 The engineering brief fixes the initial token contract, transport, tool names, safety rules and stack. The [dataset README](../twiggy_genie_v1/README.md) adds ID preservation, the ETA formula, closed-venue behavior and an M6 evaluation minimum. Sample expectations are evidence for particular conversations. They cannot relax global rules.
 
-[Progress](../PROGRESS.md) tracks implementation through v0.16.0. The [authenticated MCP server](MCP_SETUP.md) exposes eight required tools, four cart edits, three history and preference reads and one atomic meal edit. M numbers refer to [milestones](IMPLEMENTATION_PLAN.md). V numbers identify [verification groups](EVALUATION_PLAN.md#verification-catalog).
+[Progress](../PROGRESS.md) tracks implementation through v1.0.0. The [authenticated MCP server](MCP_SETUP.md) exposes eight required tools, four cart edits, three history and preference reads and one atomic meal edit. M numbers refer to [milestones](IMPLEMENTATION_PLAN.md). V numbers identify [verification groups](EVALUATION_PLAN.md#verification-catalog).
 
 ## Foundation contract · v0.1.0
 

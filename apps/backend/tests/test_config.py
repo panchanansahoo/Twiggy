@@ -47,6 +47,12 @@ def test_key(monkeypatch: pytest.MonkeyPatch) -> None:
         ("CORS_ORIGINS", '["https://example.org:99999"]'),
         ("CORS_ORIGINS", '["file://example.org"]'),
         ("CORS_ORIGINS", '["https://user:pass@example.org"]'),
+        ("DB_POOL_SIZE", "0"),
+        ("DB_MAX_OVERFLOW", "-1"),
+        ("DB_SSL_MODE", "invalid"),
+        ("POSTGRES_URL", "http://not-postgres.example"),
+        ("ERROR_WEBHOOK_URL", "http://insecure.example/hook"),
+        ("ERROR_WEBHOOK_URL", "https://user:pass@hook.example/hook"),
     ],
 )
 def test_invalid_config(monkeypatch: pytest.MonkeyPatch, key: str, value: str) -> None:
@@ -58,8 +64,23 @@ def test_invalid_config(monkeypatch: pytest.MonkeyPatch, key: str, value: str) -
 
 def test_password_required(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_managed_postgres_url_and_pooling(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+    monkeypatch.setenv("POSTGRES_URL", "postgresql://user:secretpw@db.example.com:6543/twiggy")
+    monkeypatch.setenv("DB_SSL_MODE", "require")
+    monkeypatch.setenv("DB_POOL_SIZE", "5")
+    settings = Settings(_env_file=None)
+    assert settings.database_url.drivername == "postgresql+asyncpg"
+    assert settings.database_url.host == "db.example.com"
+    assert settings.database_url.port == 6543
+    assert settings.db_ssl_mode == "require"
+    assert settings.db_pool_size == 5
+    assert "secretpw" not in str(settings.database_url)
 
 
 def test_environment_and_url(monkeypatch: pytest.MonkeyPatch) -> None:

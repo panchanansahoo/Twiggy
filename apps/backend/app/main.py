@@ -33,7 +33,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await database.close()
 
-    app = FastAPI(title="Twiggy Genie API", version="0.16.0", lifespan=lifespan)
+    app = FastAPI(title="Twiggy Genie API", version="1.0.0", lifespan=lifespan)
     app.state.settings = config
     app.state.cart_clock = utc_now
     app.state.database = database

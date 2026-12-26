@@ -94,7 +94,8 @@ async def test_request_ids_and_logs(client: AsyncClient, log_stream: StringIO) -
     [
         ("http://localhost:3000", "GET", True),
         ("http://localhost:3000", "POST", True),
-        ("http://localhost:3000", "PUT", False),
+        ("http://localhost:3000", "PUT", True),
+        ("http://localhost:3000", "HEAD", False),
         ("http://localhost:3000.example.org", "GET", False),
     ],
 )

@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import URL
+from sqlalchemy import URL, make_url
 
 
 class Settings(BaseSettings):
@@ -22,7 +22,14 @@ class Settings(BaseSettings):
     postgres_port: int = Field(default=5432, ge=1, le=65535)
     postgres_db: str = Field(default="twiggy", pattern=r"^[A-Za-z0-9_-]+$")
     postgres_user: str = Field(default="twiggy", pattern=r"^[A-Za-z0-9_-]+$")
-    postgres_password: SecretStr
+    postgres_password: SecretStr = SecretStr("")
+    postgres_url: SecretStr = SecretStr("")
+    db_pool_size: int = Field(default=10, ge=1, le=50)
+    db_max_overflow: int = Field(default=10, ge=0, le=50)
+    db_pool_timeout_seconds: float = Field(default=30, gt=0, le=120)
+    db_pool_recycle_seconds: int = Field(default=1800, ge=60, le=7200)
+    db_ssl_mode: Literal["disable", "prefer", "require", "verify-ca", "verify-full"] = "prefer"
+    error_webhook_url: SecretStr = SecretStr("")
     jwt_secret: SecretStr = Field(min_length=32)
     jwt_issuer: str = Field(default="twiggy-genie", min_length=1)
     jwt_audience: str = Field(default="twiggy-commerce", min_length=1)
@@ -71,9 +78,41 @@ class Settings(BaseSettings):
     @field_validator("postgres_password")
     @classmethod
     def password_required(cls, value: SecretStr) -> SecretStr:
-        if not value.get_secret_value().strip():
+        if value.get_secret_value() != "" and not value.get_secret_value().strip():
             raise ValueError("Set a nonempty POSTGRES_PASSWORD")
         return value
+
+    @field_validator("postgres_url")
+    @classmethod
+    def check_database_url(cls, value: SecretStr) -> SecretStr:
+        raw = value.get_secret_value().strip()
+        if not raw:
+            return value
+        parts = urlsplit(raw)
+        if (
+            parts.scheme not in ("postgresql", "postgres", "postgresql+asyncpg")
+            or not parts.hostname
+        ):
+            raise ValueError("POSTGRES_URL must be a valid postgresql:// connection string")
+        return value
+
+    @field_validator("error_webhook_url")
+    @classmethod
+    def check_error_webhook(cls, value: SecretStr) -> SecretStr:
+        raw = value.get_secret_value().strip()
+        if not raw:
+            return value
+        parts = urlsplit(raw)
+        if parts.scheme != "https" or not parts.hostname or parts.username is not None:
+            raise ValueError("ERROR_WEBHOOK_URL must be an HTTPS URL without credentials")
+        return value
+
+    def model_post_init(self, __context: object) -> None:
+        if (
+            not self.postgres_url.get_secret_value().strip()
+            and not self.postgres_password.get_secret_value().strip()
+        ):
+            raise ValueError("Set POSTGRES_URL or a nonempty POSTGRES_PASSWORD")
 
     @field_validator("cors_origins")
     @classmethod
@@ -96,6 +135,12 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> URL:
+        raw = self.postgres_url.get_secret_value().strip()
+        if raw:
+            parsed = make_url(raw)
+            if parsed.drivername in ("postgres", "postgresql"):
+                parsed = parsed.set(drivername="postgresql+asyncpg")
+            return parsed
         return URL.create(
             "postgresql+asyncpg",
             username=self.postgres_user,

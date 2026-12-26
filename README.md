@@ -1,51 +1,83 @@
-# Twiggy Genie · v0.16.0
+# Twiggy Genie · v1.0.0
 
-[Groups](http://127.0.0.1:3000/groups) supports [collaborative group food ordering](docs/GROUPS.md) with expiring invitation links, per-owner item management, participant-wise subtotals, live SSE synchronization, shared and personal safety checks, cart locking, and host-only checkout with a second approval above ₹2,000. Existing installations must apply revision `0009` (`alembic upgrade head`). Single-user carts and orders remain unchanged.
+Safety-critical conversational food ordering platform with deterministic Commerce guardrails, an authenticated **Streamable HTTP MCP server (`/mcp`)**, a **LangGraph** ordering agent, **English/Hindi/Hinglish/Bengali voice ordering**, **preference memory**, **collaborative group ordering**, and a responsive **Next.js** web application.
 
-[Genie](http://127.0.0.1:3000/genie) supports [voice ordering and multilingual conversation](docs/VOICE.md) in **English**, **Hindi**, **Hinglish** and **Bengali** (where supported by the browser/OS speech engine). Push-to-talk stages an editable transcript without auto-submitting, playback provides play/pause/stop and voice toggle, and no recordings are retained. Spoken input can never approve checkout—use the explicit confirmation buttons after preview and the separate second approval above ₹2,000.
+> **Simulation notice:** All orders, addresses (for evaluation users), delivery fees, and lifecycle timelines are synthetic. No real payments, charges, or physical deliveries occur.
 
-[Genie](http://127.0.0.1:3000/genie) learns from your delivered orders. Try **Order my usual**, **What do I usually order for dinner?** or **Something like last time but cheaper**. Genie checks today’s safety restrictions, availability and prices. Adding a meal requires a separate decision and an empty cart. Checkout still starts with a fresh preview.
+## 1. Project overview
 
-Under [Profile](http://127.0.0.1:3000/profile), save favorite choices or clear learned preferences while keeping receipts. See [how personalization works](docs/PREFERENCES.md) and the [16 MCP tools](docs/MCP_SETUP.md). Existing installations must run `uv run alembic upgrade head` from `apps/backend` or follow the Compose steps below.
+Twiggy Genie separates natural-language understanding from business authority. The LLM (Groq or Gemini) can only propose semantic search/edit intent—every dietary check, allergen exclusion, budget cap, ETA bound, venue opening-hours check, confirmation expiry, and high-value approval (`> ₹2,000`) is enforced deterministically in the shared Commerce service and PostgreSQL database. Both the first-party Genie web app and external MCP assistants call the exact same 16 authenticated MCP tools.
 
-The [agent evaluation](#agent-evaluation) runs the original 40 requests through the chat API, LangGraph and authenticated Streamable HTTP MCP. The [run archive](evals/results/README.md) separates offline rules from live inference.
+## 2. Features
 
-The [safety report](docs/SAFETY_REPORT.md) traces 53 local cases to the tests that exercised them. Genie retains compound allergen restrictions, pauses on ambiguous cart edits and requires a fresh decision after clarification. Commerce rejects invalid declaration metadata and unknown availability.
+- **Identity & evaluation isolation:** Argon2id password accounts, rotating refresh sessions, owner-scoped delivery addresses, and public `POST /api/eval/token` creating a fresh isolated synthetic user per request.
+- **Discovery & ETA:** City-scoped restaurant/menu search across 120 venues and 3,000 dishes, same-dish filtering, Haversine travel ETA, deterministic ranking, and midnight-wrapping local opening hours (`Asia/Kolkata`).
+- **Cart & deterministic guardrails:** Integer paise pricing, single-venue enforcement, optimistic versioning, fee-inclusive budget checks, additive dietary/allergen restrictions, and fail-closed unknown metadata handling.
+- **Secure checkout & high-value approval:** Immutable previews, expiring single-use confirmations, idempotent retry handling, and a mandatory **second distinct approval** strictly above ₹2,000 (`200,000` paise).
+- **Order lifecycle & live tracking:** Persistent five-stage simulator (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`), cancellation until preparation begins, append-only history journal, and resumable SSE (`Last-Event-ID`).
+- **Remote MCP server:** Exact authenticated `/mcp` Streamable HTTP endpoint serving 16 typed tools (8 mandatory, 4 cart edits, 3 preference/history reads, 1 atomic usual-meal add).
+- **Genie LangGraph chat & streaming:** Authenticated fetch SSE (`POST /api/chat/stream`), real MCP tool telemetry, Fernet-sealed approval capabilities outside model context, and optional Groq/Gemini inference with rule-based fallback.
+- **Preference memory (v0.14.0):** On-demand SQL inference from delivered orders, explicit profile overrides, reset cutoff preserving receipts, and whole-meal revalidation before adding to an empty cart.
+- **Voice & multilingual ordering (v0.15.0):** English, Hindi, Hinglish, and Bengali (where browser/OS speech engines support it), push-to-talk with editable staging, playback controls, zero recording retention, and button-only checkout approval.
+- **Collaborative group ordering (v0.16.0):** Shared carts, expiring/revokable invite links (SHA-256 digests only), per-owner item permissions, participant-wise subtotals, live SSE sync, personal+shared safety validation, and host-only checkout.
 
-[Genie](http://127.0.0.1:3000/genie) uses [authenticated SSE](docs/STREAMING.md) at `POST /api/chat/stream`. Tool activity comes from real MCP attempts. Cart edits reconcile across tabs. Order tracking continues in chat and on the dedicated page. The existing [JSON and NDJSON chat endpoint](docs/GENIE.md) remains at `POST /api/chat`. Continue a thread with its `conversation_id`. For checkout, send a separate decision with `reply_to` matching the displayed message. Set `GENIE_PROVIDER` and its server-side key in `.env` to use Groq or Gemini. Without a key, common English commands use a limited rule-based mode. See [chat setup and examples](docs/GENIE.md#http-contract).
+## 3. Architecture diagram
 
-Open [Twiggy](http://127.0.0.1:3000) after starting and seeding the stack. Browse with an isolated Bengaluru guest session, [ask Genie](http://127.0.0.1:3000/genie) or [create an account](http://127.0.0.1:3000/signup) to save preferences and delivery coordinates. Guest browsing starts with all foods allowed and no declared allergens. Switching accounts keeps their carts separate. See the [web guide](docs/WEB.md), [service status](http://127.0.0.1:3000/status) and [API documentation](http://127.0.0.1:8000/docs).
+```mermaid
+flowchart TD
+    User[User Browser / Mobile] --> Web[Next.js App Router on Vercel]
+    Web -->|HttpOnly cookie proxy| API[FastAPI Commerce API]
+    Web -->|Fetch SSE| Chat[POST /api/chat/stream]
+    External[External MCP Assistant] -->|Bearer Streamable HTTP| MCP["/mcp (16 tools)"]
+    Chat --> Graph[LangGraph Agent]
+    Graph <--> LLM[Groq / Gemini Adapter]
+    Graph -->|Python MCP SDK| MCP
+    MCP --> Commerce[Shared Commerce Services & Guardrails]
+    API --> Commerce
+    Commerce --> PG[(PostgreSQL 16 / Supabase / Neon)]
+    Worker[Order Simulator: embedded or python -m app.workers] --> PG
+```
 
-Follow a simulated delivery from **Track order** on a checkout receipt or open [Your orders](http://127.0.0.1:3000/orders). [Live tracking](docs/ORDERS.md) uses authenticated Server-Sent Events with replay after reconnects. Cancellation is available until preparation begins. The default simulation runs for two minutes.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for component, ER, LangGraph, MCP sequence, checkout confirmation, and order lifecycle diagrams.
 
-Use [checkout](docs/CHECKOUT.md) with the [versioned cart](docs/CART.md) and [restaurant and menu search](docs/DISCOVERY.md). Open [Genie checkout](http://127.0.0.1:3000/checkout) to review an existing cart. Sign in or use the same [evaluation token](docs/API.md#evaluation-contract) that created it. Totals above ₹2,000 require a second decision with the exact amount. All orders are synthetic.
+## 4. Technology stack
 
-One [access token](docs/API.md) works on Commerce and **Streamable HTTP at `http://127.0.0.1:8000/mcp`**. Follow [MCP setup](docs/MCP_SETUP.md) to issue a fresh evaluation token and use Inspector. The server exposes the eight required tools and four cart edits. Keep the two checkout tools in a trusted user interface. The LangGraph agent uses the same tools. See [verification](PROGRESS.md).
+| Layer | Technologies |
+| --- | --- |
+| Backend & API | Python 3.12, uv, FastAPI, Pydantic v2, SQLAlchemy 2.0 (asyncpg), Alembic |
+| Database | PostgreSQL 16 (local Compose, Supabase PostgreSQL, or Neon PostgreSQL) |
+| Agent & MCP | LangGraph, official Python MCP SDK (`mcp>=1.30`, Streamable HTTP), Groq / Gemini adapters |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui, Lucide, TanStack Query, Web Speech API |
+| Testing & QA | Pytest, HTTPX, Playwright (Chrome/Chromium + axe-core), Ruff, mypy (strict), ESLint |
+| Deployment | Docker (`Dockerfile.prod`), Docker Compose, Render (`render.yaml`), Vercel (`vercel.json`), GitHub Actions |
 
-## Start with Docker Compose
+## 5. Live demo links
 
-Run commands from the repository root. Use Docker with Linux containers, Compose v2 or later with `--wait`, and Python 3.12. Start Docker Desktop on Windows or the Docker daemon on Linux. The default ports are 3000, 8000 and 5432 on loopback.
+> **Deployment status:** No cloud frontend, backend, or managed PostgreSQL instance has been provisioned or verified in this workspace yet. Ready-to-deploy configs are checked in at [render.yaml](render.yaml), [Dockerfile.prod](apps/backend/Dockerfile.prod), and [vercel.json](apps/web/vercel.json). Update the table below once deployed and externally verified.
 
-The setup script creates an ignored `.env` with a random local database password and an independent signing key. Upgrading from earlier releases uses the same steps. **Apply revision `0008`** before serving chat and order traffic. The simulator catches up pending synthetic orders from their saved deadlines. For upgrades from before `0004`, rerun the validated seed to populate allergen declaration counts. Until then existing dishes fail safety validation. The script appends a missing `JWT_SECRET` and preserves existing credentials. If you copied `.env.example` manually, fill the database password and JWT signing key before startup. Keep that file with the data volume. Changing the environment variable does not rotate a password in an existing PostgreSQL volume.
+| Surface | Local URL | Deployed URL |
+| --- | --- | --- |
+| Web app | `http://127.0.0.1:3000` | Not deployed yet |
+| Genie chat & voice | `http://127.0.0.1:3000/genie` | Not deployed yet |
+| Group ordering | `http://127.0.0.1:3000/groups` | Not deployed yet |
+| API docs / OpenAPI | `http://127.0.0.1:8000/docs` | Not deployed yet |
+| MCP endpoint | `http://127.0.0.1:8000/mcp` | Not deployed yet |
+| Health / Readiness | `http://127.0.0.1:8000/health` · `/ready` | Not deployed yet |
 
-### Windows PowerShell
+## 6. Local setup
+
+### Docker Compose (Windows PowerShell)
 
 ```powershell
-Set-Location -LiteralPath 'D:\Twiggy'
 python scripts/setup_env.py
 docker compose --profile web up --build -d --wait
 docker compose exec -T backend alembic upgrade head
 docker compose exec -T backend python -m app.dataset validate
 docker compose exec -T backend python -m app.dataset seed
 docker compose exec -T backend python -m app.dataset stats
-docker compose --profile web ps
-Invoke-RestMethod 'http://127.0.0.1:8000/health'
-Invoke-RestMethod 'http://127.0.0.1:8000/ready'
 ```
 
-### Linux
-
-From the checked-out repository root in Bash, run
+### Docker Compose (Linux / macOS)
 
 ```bash
 python3 scripts/setup_env.py
@@ -54,42 +86,11 @@ docker compose exec -T backend alembic upgrade head
 docker compose exec -T backend python -m app.dataset validate
 docker compose exec -T backend python -m app.dataset seed
 docker compose exec -T backend python -m app.dataset stats
-docker compose --profile web ps
-curl -fsS http://127.0.0.1:8000/health
-curl -fsS http://127.0.0.1:8000/ready
 ```
 
-The `web` profile adds the Next.js development server. Omit `--profile web` for PostgreSQL and the API alone. Follow startup with `docker compose --profile web logs -f`. Stop the stack with `docker compose --profile web down`. The named PostgreSQL volume persists. Source changes under `apps/backend/app` and `apps/web/src` are mounted into the containers. Rebuild after changing dependencies or configuration.
+### Native development
 
-## Run the applications natively
-
-Install Python 3.12, uv, Node.js 24 and npm for development or testing. Use the checked-in `uv.lock` and `package-lock.json`. The following alternative runs just PostgreSQL in Docker. If the full stack is running, stop it first with `docker compose --profile web down`. Open each terminal at the repository root.
-
-### Windows PowerShell development
-
-Terminal 1 runs the database and backend.
-
-```powershell
-python scripts/setup_env.py
-docker compose up -d --wait postgres
-Set-Location apps/backend
-uv sync --locked
-uv run alembic upgrade head
-uv run python -m app.dataset seed
-uv run uvicorn app.main:create_app --factory --reload --no-access-log --no-proxy-headers --host 127.0.0.1 --port 8000
-```
-
-Terminal 2 runs the frontend.
-
-```powershell
-Set-Location apps/web
-npm.cmd ci
-npm.cmd run dev -- --hostname 127.0.0.1
-```
-
-### Linux development
-
-Terminal 1 runs the database and backend.
+Terminal 1 (database + backend):
 
 ```bash
 python3 scripts/setup_env.py
@@ -101,7 +102,7 @@ uv run python -m app.dataset seed
 uv run uvicorn app.main:create_app --factory --reload --no-access-log --no-proxy-headers --host 127.0.0.1 --port 8000
 ```
 
-Terminal 2 runs the frontend.
+Terminal 2 (frontend):
 
 ```bash
 cd apps/web
@@ -109,235 +110,192 @@ npm ci
 npm run dev -- --hostname 127.0.0.1
 ```
 
-## Verify from a clean checkout
+## 7. Environment variables
 
-The commands below bring up the API and PostgreSQL, run both quality suites and build Next.js. Playwright starts the production build temporarily on port 3000. Stop any native development processes first. If you started the optional web container, stop it with `docker compose --profile web stop web` before these commands.
+Copy [.env.example](.env.example) (or run `python scripts/setup_env.py` to generate random local credentials). Never commit `.env` or expose server keys to the browser.
 
-### Windows PowerShell checks
+| Variable | Purpose |
+| --- | --- |
+| `POSTGRES_URL` | Full `postgresql://` connection string for Supabase/Neon/Render/Railway (optional; replaces individual `POSTGRES_*` fields) |
+| `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT` | Local PostgreSQL connection settings (defaults: `twiggy`, `127.0.0.1:5432`) |
+| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT_SECONDS`, `DB_POOL_RECYCLE_SECONDS` | SQLAlchemy async pool tuning (defaults: `10`, `10`, `30`, `1800`) |
+| `DB_SSL_MODE` | `disable`, `prefer` (default), `require`, `verify-ca`, or `verify-full` for managed Postgres TLS |
+| `APP_ENV`, `LOG_LEVEL`, `READINESS_TIMEOUT_SECONDS` | Runtime mode (`development`/`test`/`production`), JSON log level, and DB probe timeout |
+| `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | Signing secret (≥ 32 chars), issuer (`twiggy-genie`), audience (`twiggy-commerce`) |
+| `ACCESS_TTL_SECONDS`, `REFRESH_TTL_SECONDS`, `EVAL_TTL_SECONDS` | Token lifetimes (defaults: `900`, `604800`, `3600`) |
+| `AUTH_LIMIT_PER_MINUTE`, `EVAL_LIMIT_PER_MINUTE`, `API_LIMIT_PER_MINUTE` | PostgreSQL-backed per-IP limits (defaults: `10`, `120`, `300`) |
+| `CONFIRMATION_TTL_SECONDS`, `CHALLENGE_TTL_SECONDS` | Preview expiry (`300` s) and high-value second-approval window (`90` s) |
+| `DELIVERY_FEE_PAISE`, `TRAVEL_SPEED_KMH` | Fixed fee per non-empty cart (`0` paise) and straight-line speed (`20` km/h) |
+| `ORDER_WORKER_ENABLED` and `ORDER_*_SECONDS` | Embedded simulator toggle (`true`) and stage durations (`15`, `30`, `45`, `30` s), polling (`1` s), heartbeat (`15` s) |
+| `GENIE_PROVIDER`, `GENIE_MODEL`, `GROQ_API_KEY`, `GEMINI_API_KEY` | Optional server-side LLM adapter (`groq` or `gemini`) |
+| `GENIE_TOOL_LIMIT`, `GENIE_TIMEOUT_SECONDS`, `GENIE_MCP_PORT` | Tool cap (`6`), call timeout (`8` s), and loopback MCP port (`8000`) |
+| `CORS_ORIGINS`, `MCP_ALLOWED_HOSTS` | Exact JSON arrays of allowed browser origins and MCP `Host` headers |
+| `ERROR_WEBHOOK_URL` | Optional HTTPS webhook receiving sanitized error metadata only (`error_type`, `request_id`, `version`) |
+| `NEXT_PUBLIC_API_BASE_URL`, `TWIGGY_INTERNAL_URL` | Public backend URL for frontend/direct clients and optional internal server-side proxy URL |
 
-```powershell
-python scripts/setup_env.py
-docker compose up --build -d --wait
-Set-Location apps/backend
-uv sync --locked
-uv run ruff check . ../../scripts
-uv run ruff format --check . ../../scripts
-uv run mypy
+## 8. Database setup
+
+Migrations `0001` through `0009` create all normalized tables, indexes, opening-hours functions, append-only order journal triggers, chat checkpoints, meal preferences, and collaborative group ordering tables. See [docs/DATABASE.md](docs/DATABASE.md) for the full schema reference.
+
+```bash
+cd apps/backend
 uv run alembic upgrade head
 uv run alembic check
-uv run python -m app.dataset validate --report ../../data/processed/validation.json
-uv run python -m app.dataset seed
-uv run python -m app.dataset stats
+```
+
+To run the order simulator as a **separate persistent worker process** (recommended when running multiple API replicas): set `ORDER_WORKER_ENABLED=false` on API instances and run `uv run python -m app.workers`.
+
+## 9. Dataset ingestion
+
+The catalog snapshot contains **120 restaurants**, **3,000 dishes** (25 per venue), **6 cities**, and **40 sample intents** (`twiggy_genie_v1/`). Ingestion is transactional, idempotent, preserves source IDs with leading zeros, converts prices to integer paise, validates JSON vs CSV parity, and archives raw catalog hashes.
+
+```bash
+python scripts/ingest_dataset.py --verify-only
+python scripts/ingest_dataset.py --source ./twiggy_genie_v1
+```
+
+> **Redistribution notice:** `twiggy_genie_v1/README.md` identifies the dataset as India AI Open Round 2 without an explicit open-source redistribution license. Confirm redistribution permission with the organizers before keeping raw files in a public repository; use `--source <path>` for authorized local copies.
+
+## 10. How to obtain an evaluation token
+
+`POST /api/eval/token` creates a **fresh, isolated synthetic user** on every valid call (including simultaneous identical payloads) and returns only `{"token":"..."}`:
+
+```bash
+curl -sS -X POST http://127.0.0.1:8000/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
+```
+
+Supported diets: `veg`, `jain`, `eggetarian`, `nonveg`. Supported cities: `Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Chennai`, `Pune`. `peanuts` aliases cleanly to `peanut`. Full contract in [docs/API.md](docs/API.md).
+
+## 11. MCP connection instructions
+
+Connect any Streamable HTTP MCP client directly to **`http://127.0.0.1:8000/mcp`** (or `https://<backend-host>/mcp` when deployed) with:
+
+- Header: `Authorization: Bearer <token>`
+- No redirects, no HTML login pages, stateless per-request principal resolution.
+- Set `MCP_ALLOWED_HOSTS` in production to include your public domain.
+
+Full Inspector and Python SDK examples are in [docs/MCP_SETUP.md](docs/MCP_SETUP.md).
+
+## 12. MCP tool schemas
+
+| Tool | Category | Purpose |
+| --- | --- | --- |
+| `search_restaurants` | Discovery | Search open/matching venues and dishes with diet, allergen, price, spice, cuisine, and ETA filters |
+| `get_menu` | Discovery | Retrieve structured menu for a venue source ID (`R001`) with eligibility flags and no hostile descriptions |
+| `add_to_cart` | Cart | Add dish by source ID with quantity, version check, and stricter order limits |
+| `view_cart` | Cart | Read authenticated user's cart lines, totals, fees, ETA, restrictions, and warnings |
+| `update_cart_item` | Cart edit | Update item quantity with `expected_version` |
+| `remove_from_cart` | Cart edit | Remove a cart item UUID |
+| `replace_cart_item` | Cart edit | Atomically replace a cart line with another eligible dish |
+| `clear_cart` | Cart edit | Empty cart while preserving tighter order restrictions |
+| `preview_order` | Trusted checkout | Issue expiring opaque confirmation bound to locked cart, address, and terms |
+| `place_order` | Trusted checkout | Approve stage 1, submit stage 2 challenge (`> ₹2,000`), or decline |
+| `track_order` | Orders | Read owned order status, event timestamps, and ETA |
+| `cancel_order` | Orders | Idempotently cancel owned order before preparation begins |
+| `get_order_history` | Preferences | Read paginated past orders (no delivery addresses) |
+| `get_preferences` | Preferences | Read explicit and SQL-inferred cuisine/spice/restaurant/spending patterns |
+| `get_usual_order` | Preferences | Revalidate a usual/latest delivered meal and quote current total + `offer_id` |
+| `add_usual_to_cart` | Trusted reorder | Atomically add a quoted usual meal into an empty cart after separate add consent |
+
+Detailed argument/return schemas live in [docs/MCP_SETUP.md](docs/MCP_SETUP.md) and [docs/PREFERENCES.md](docs/PREFERENCES.md).
+
+## 13. Example ordering workflow
+
+1. Issue an isolated token via `POST /api/eval/token`.
+2. Call `search_restaurants` (or send `"Show veg dishes under ₹300"` to `POST /api/chat/stream`).
+3. Call `add_to_cart` with a compatible dish ID (e.g. `D0001`).
+4. Call `preview_order` to inspect itemized totals, delivery address, warnings, and expiry.
+5. Call `place_order` with `confirmation_id` and `action: "approve"`.
+6. If `total_paise > 200000` (strictly above ₹2,000), display the second confirmation and call `place_order` again with `challenge_id` and exact `approved_total_paise`.
+7. Track live progress with `track_order` or `GET /api/orders/{id}/events` (SSE), or cancel before `PREPARING`.
+
+## 14. Guardrail implementation
+
+Enforced inside `apps/backend/app/guardrails/` and `apps/backend/app/services/`, independent of model output:
+
+- **Dietary rules** (`diet.py`): `veg`, `jain`, `eggetarian`, `nonveg` strict hierarchy; missing/contradictory flags fail closed with `SAFETY_INFORMATION_MISSING`.
+- **Allergens** (`allergens.py`): closed 7-tag vocabulary with explicit aliases (`peanuts→peanut`, `soya→soy`, `eggs→egg`, `tree_nuts→tree_nut`); raw vs canonical declaration counts must match.
+- **Budgets** (`budget.py`): integer paise, fee-inclusive totals, hard evaluation/explicit caps, password-reauth exception for regular default budgets only.
+- **Availability** (`availability.py` + PostgreSQL trigger `ck_orders_open_at_placement`): requires both `is_open=true`, `is_available=true`, and local `Asia/Kolkata` schedule match including midnight wraps.
+- **Prompt injection defense:** untrusted restaurant `description` fields are deferred in ORM, excluded from MCP outputs, and excluded from LLM prompts. All 8 supplied outliers are replayed in `tests/agent/test_catalog_safety.py`.
+
+## 15. Confirmation security design
+
+- Previews store SHA-256 token digests, JSON snapshots, and terms digests (`checkout_confirmations`).
+- Any cart, restriction, price, availability, or address change invalidates the preview (`CONFIRMATION_STALE`).
+- Strictly above ₹2,000, stage 1 issues a separate short-lived challenge (`CHALLENGE_TTL_SECONDS`, default 90 s); stage 2 requires both the challenge and exact `approved_total_paise` strictly after `confirmed_at`.
+- PostgreSQL check constraints (`ck_checkout_confirmations_challenge`, `ck_checkout_confirmations_consumption`) enforce approval ordering even under direct SQL faults.
+- In Genie chat, approval secrets are Fernet-encrypted with a domain-separated key and never enter graph state or LLM context; `input_mode="voice"` can never approve checkouts.
+- Idempotency keys (`checkout_requests`) prevent duplicate orders after dropped responses.
+
+## 16. Evaluation methodology
+
+[evals/run_evals.py](evals/run_evals.py) executes the official 40 source intents unchanged through the real chat API, LangGraph graph, authenticated loopback Streamable HTTP MCP server, and isolated PostgreSQL schemas. It records tool traces, latency percentiles, provider token usage, dated cost estimates (`evals/fixtures/pricing.json`), and independently inspects persisted carts and orders. Offline rule mode and hosted LLM mode are strictly separated and archived under [evals/results/](evals/results/README.md).
+
+```bash
+uv run python -m evals.run_evals --all
+uv run python -m evals.run_evals --all --mode live --delay 6
+```
+
+## 17. Actual evaluation results
+
+Archived **v0.13.0** official runs (26 December 2026, not yet re-run on v1.0.0):
+
+| Mode | Passed | Placed orders | Tool calls | Safety violations | Mean / p50 / p95 latency | Tokens (in / out) | Est. cost |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Live (Groq `openai/gpt-oss-20b`) | **34/40 (85%)** | 5 | 66 | **0** | 3,249.9 / 2,188 / 9,014 ms | 17,494 / 12,174 | $0.00735662 |
+| Offline (rules) | **34/40 (85%)** | 5 | 66 | **0** | 1,907.2 / 1,392 / 5,650 ms | Unknown | Unknown |
+
+The 6 failed cases remain honestly in both denominators: intent 5 (budget prevents high-value test), intent 6 (nonexistent venue), and intents 15, 20, 29, and 34 (no matching local open dishes). The separate adversarial safety suite passed **53/53 cases** across 125 linked pytest nodes ([docs/SAFETY_REPORT.md](docs/SAFETY_REPORT.md)).
+
+## 18. Known limitations
+
+See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for the full list, including: no live cloud deployment verified yet, dataset redistribution license check pending, synthetic data/no real payments, unverified kitchen cross-contact, straight-line ETA approximation, and browser/OS dependency for Web Speech API and Bengali voices.
+
+## 19. Testing commands
+
+```powershell
+# Backend quality, migrations, safety matrix, MCP, groups, voice
+Set-Location apps/backend
+uv sync --locked
+uv run ruff check . ../../scripts ../../evals
+uv run ruff format --check . ../../scripts ../../evals
+uv run mypy
+uv run alembic check
 uv run python -m tests.safety.run --full
-Set-Location ../web
+uv run pytest -q tests/mcp/test_protocol.py tests/groups/test_groups.py
+
+# Evaluation framework tests
+Set-Location ../..
+uv run --project apps/backend python -m pytest -c apps/backend/pyproject.toml evals -q
+
+# Frontend quality, build, and Playwright E2E
+Set-Location apps/web
 npm.cmd ci
 npm.cmd run lint
 npm.cmd run typecheck
 npm.cmd run build
-npx.cmd playwright install chromium
+$env:PLAYWRIGHT_CHANNEL = "chrome"
 npm.cmd run test:e2e
+
+# Isolated live production commerce journeys
 Set-Location ../backend
 uv run pytest -q tests/web_journeys.py -s
-Set-Location ../..
 ```
 
-### Linux checks
+## 20. Deployment instructions
 
-```bash
-python3 scripts/setup_env.py
-docker compose up --build -d --wait
-cd apps/backend
-uv sync --locked
-uv run ruff check . ../../scripts
-uv run ruff format --check . ../../scripts
-uv run mypy
-uv run alembic upgrade head
-uv run alembic check
-uv run python -m app.dataset validate --report ../../data/processed/validation.json
-uv run python -m app.dataset seed
-uv run python -m app.dataset stats
-uv run python -m tests.safety.run --full
-cd ../web
-npm ci
-npm run lint
-npm run typecheck
-npm run build
-npx playwright install --with-deps chromium
-npm run test:e2e
-cd ../backend
-uv run pytest -q tests/web_journeys.py -s
-cd ../..
-```
+1. **PostgreSQL (Supabase or Neon):** Create a Postgres 16 database and copy its `postgresql://` connection string.
+2. **Backend + MCP (Render or Railway):**
+   - Deploy from [render.yaml](render.yaml) (uses [apps/backend/Dockerfile.prod](apps/backend/Dockerfile.prod) on a **persistent** plan so SSE streams and the embedded order simulator stay alive without sleeping).
+   - Set `APP_ENV=production`, `POSTGRES_URL`, `DB_SSL_MODE=require`, `JWT_SECRET`, `CORS_ORIGINS=["https://<your-vercel-domain>"]`, `MCP_ALLOWED_HOSTS=["<your-backend-domain>"]`, and optional `GROQ_API_KEY` / `GEMINI_API_KEY` / `ERROR_WEBHOOK_URL`.
+   - Run `alembic upgrade head` and `python scripts/ingest_dataset.py` once against the production DB.
+   - Verify `GET https://<backend>/health`, `GET https://<backend>/ready`, `POST https://<backend>/api/eval/token`, and `POST https://<backend>/mcp` (no redirects, no HTML auth pages).
+3. **Frontend (Vercel):**
+   - Import the repo in Vercel with Root Directory `apps/web` (uses [apps/web/vercel.json](apps/web/vercel.json)).
+   - Set `NEXT_PUBLIC_API_BASE_URL=https://<your-backend-domain>` and deploy.
+4. **Optional standalone worker:** If scaling the backend horizontally, set `ORDER_WORKER_ENABLED=false` on API instances and deploy a background worker running `python -m app.workers`.
 
-The `tests/web_journeys.py` check launches [ten real commerce journeys](docs/STREAMING.md#integration-evidence) in Chrome or Chromium, including separate high-value decisions and isolation. It uses a temporary migrated PostgreSQL schema, loopback API and private production web server on port 3100. It requires the Next production build.
-
-For backend unit tests alone, run `uv run pytest -m "not integration"` from `apps/backend`. The full suite uses the configured database. Integration tests need permission to create temporary schemas. Authentication tests use real commits in a dedicated schema and drop that schema after the run. For installed Chrome, set `$env:PLAYWRIGHT_CHANNEL = "chrome"` in PowerShell or `export PLAYWRIGHT_CHANNEL=chrome` in Bash instead of downloading Chromium. To target the running development web container, set `PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000` in the test environment. This bypasses the automatic production server.
-
-### Reproduce the safety report
-
-From `apps/backend` with the local PostgreSQL service running and `uv sync --locked` complete, use these commands in PowerShell or Linux.
-
-```sh
-uv run python -m tests.safety.run
-uv run python -m tests.safety.run --full --write
-```
-
-The first command selects the [linked test families](evals/safety_cases.json). The second runs the default backend suite and updates both the JSON case results and the generated evidence tables in [SAFETY_REPORT.md](docs/SAFETY_REPORT.md). Both fail if a required check is missing, skipped or unsuccessful. These checks use synthetic owners, disposable schemas and deterministic models. Run the browser journeys and opt-in hosted model separately.
-
-## Agent evaluation
-
-**26 December 2026.** The [Groq live run](evals/results/20261226T124820748043Z-live/REPORT.md) used `openai/gpt-oss-20b` and passed **34 of 40 official intents (85%)**. All 40 had real provider usage. The [offline rules](evals/results/20261226T125016627684Z-offline/REPORT.md) also passed 34. Both recorded five synthetic orders and 66 MCP calls. All seven violation counters were zero. The [before-and-after analysis](evals/results/README.md) preserves the original live 9/40 and offline 15/40 trials.
-
-| Final run | Mean / p50 / p95 latency | Input / output tokens | Estimated total / per intent |
-| --- | --- | --- | --- |
-| Live | 3,249.9 / 2,188 / 9,014 ms | 17,494 / 12,174 | $0.00735662 / $0.0001839155 |
-| Offline | 1,907.2 / 1,392 / 5,650 ms | Unknown | Unknown |
-
-The six unsuccessful cases remain in both denominators. Intent 5's budget prevents the requested high-value test, intent 6 names an absent venue, and intents 15, 20, 29 and 34 lack matching local results. Separate [safety checks](docs/SAFETY_REPORT.md) exercise the unobserved branches. Cost estimates cover the final live run only.
-
-Run from the repository root after [local configuration](#start-with-docker-compose). Use a local development database on loopback with permission to create a temporary schema. The harness starts its own API and MCP endpoint on an ephemeral local port. No web server is needed. The launcher uses the locked backend environment.
-
-```sh
-docker compose up -d --wait postgres
-uv run python -m evals.run_evals --all
-uv run python -m evals.run_evals --limit 25
-uv run python -m evals.run_evals --failed-only
-uv run python -m evals.run_evals --intent-id 8
-uv run --project apps/backend python -m pytest -c apps/backend/pyproject.toml evals -q
-```
-
-Offline is the default. It runs the production English rules with hosted inference disabled. Each command writes a new timestamped folder under `evals/results`. `--failed-only` selects failed IDs from the most recent run in the same mode, including a subset run. An empty selection makes no requests. Read `summary.json` for scoring. A completed run can contain failed cases.
-
-### Live evaluation
-
-Configure the selected provider key in the local ignored `.env`. Live mode sends synthetic user messages and limited context to the configured provider and can incur charges. For this run Groq returned `model_not_found` for the default Llama model. We selected the available `openai/gpt-oss-20b` model for the evaluation process. The application default remains unchanged.
-
-Windows PowerShell
-
-```powershell
-$env:GENIE_PROVIDER = "groq"
-$env:GENIE_MODEL = "openai/gpt-oss-20b"
-uv run python -m evals.run_evals --all --mode live --delay 6
-```
-
-Linux
-
-```sh
-GENIE_PROVIDER=groq GENIE_MODEL=openai/gpt-oss-20b uv run python -m evals.run_evals --all --mode live --delay 6
-```
-
-The [price configuration](evals/fixtures/pricing.json) records USD per million tokens, model, provider, observation date and source. The 26 December 2026 estimate uses $0.17 input and $0.36 output per million for GPT-OSS 20B on Groq. [Groq model pricing](https://console.groq.com/docs/models). Override with `--pricing path/to/pricing.json` using the same structure. Usage comes from the provider response. Missing price or usage gives a null estimate. Offline costs are unknown. Estimates exclude credits and taxes.
-
-### How scoring works
-
-- All 40 source messages, profiles and expectation objects are read unchanged. There are no official follow-up messages. For an ordering request with choices the harness simulates selecting the first option, requesting checkout, then explicitly approving each displayed stage in a separate message. “For two” means two units. No automatic venue or dish substitutions are made.
-- Each case receives a new evaluation token, empty history, cart and order list. Results include real tool attempts, projected arguments and responses, final cart and persisted order lines. The scorer checks the source catalog, diet, allergies, actual quantities, price snapshots, fees, deadline and consent. Strict “under” applies even where the expected key is inclusive. Missing evidence cannot earn checkout credit.
-- A refusal needs a corresponding empty search or policy denial. A clarification needs one question and no mutation. A missing match on an ordinary recommendation or required checkout remains a failed task. An unexercised approval or injection condition remains in the denominator. See [scoring assumptions](docs/EVALUATION_PLAN.md#m6-execution-and-scoring).
-- Each run writes `results.json`, `results.csv`, `summary.json`, `REPORT.md`, `failures.md` and `tool_traces.jsonl`. Latency includes token issuance, all turns, provider delays inside a turn and state inspection. It excludes setup and between-case pacing. Percentiles use nearest ranks. The real clock controls opening hours, so availability can change.
-
-## Runtime contract
-
-### Cart and safety
-
-Read [the cart contract](docs/CART.md) for versioning, quantity changes, replacements, exact pricing, default budget approval and stricter order limits. `GET /api/cart` returns the current state. Use `POST /api/cart/items` with a source dish ID, then PATCH or DELETE a returned item UUID. `DELETE /api/cart` removes all lines. Replacing or adding a dish from another restaurant never clears the cart. Both REST and the MCP cart tools share the same guardrails.
-
-### Discovery
-
-[Search contracts, ranking and ETA](docs/DISCOVERY.md) cover four protected GET routes. Search `/api/restaurants?dish_name=dosa&vegetarian=true&max_price=350&sort=eta_asc` with a Bengaluru bearer, inspect `/api/restaurants/R001` and `/api/restaurants/R001/menu` or look up `/api/dishes/D0001`. Saved dietary restrictions, exclusions and budget apply on every dish read. Search accepts additional constraints. The API reports why a search has no matches.
-
-After migrating and seeding, try the [PowerShell](docs/API.md#windows-powershell) or [Linux](docs/API.md#linux) evaluation example. `POST /api/eval/token` requires only a profile and returns one bearer token for a fresh synthetic identity. The [API reference](docs/API.md) covers all 12 REST operations added in v0.3.0, the default city coordinates, session rotation, errors and limits. Readiness alone does not check migrations or seed data.
-
-| Endpoint | Success | Dependency failure |
-| --- | --- | --- |
-| [GET /health](http://127.0.0.1:8000/health) | 200 `{"status":"ok"}` | Remains live during a database outage |
-| [GET /ready](http://127.0.0.1:8000/ready) | 200 `{"status":"ready","database":"ok"}` | 503 `{"status":"not_ready","database":"unavailable"}` |
-
-Both return `Cache-Control: no-store` and `X-Request-ID`. Readiness executes `SELECT 1`. A 503 indicates the database check failed. If the API itself cannot be reached, the UI reports database state as unknown. The displayed timings measure browser round trips.
-
-### Configuration
-
-[.env.example](.env.example) lists the supported keys. Native FastAPI and Alembic read the project-root `.env` with OS variables taking precedence. Compose supplies the public API URL and routes server-side web requests to the backend service. For native Next.js, set `NEXT_PUBLIC_API_BASE_URL` in `apps/web/.env.local` or in the shell before starting or building. Rebuild the production bundle after changing it.
-
-| Setting | Behavior |
-| --- | --- |
-| `POSTGRES_HOST`, `POSTGRES_PORT` | Native default `127.0.0.1:5432`. Compose connects internally to `postgres:5432` |
-| `POSTGRES_USER`, `POSTGRES_DB`, `POSTGRES_PASSWORD` | User and database default to `twiggy`. Password must be nonempty |
-| `JWT_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE` | Independent signing key of at least 32 characters, issuer `twiggy-genie`, audience `twiggy-commerce`. Generate a high-entropy key per environment |
-| `ACCESS_TTL_SECONDS`, `REFRESH_TTL_SECONDS`, `EVAL_TTL_SECONDS` | Default lifetimes 900, 604800 and 3600 seconds |
-| `CONFIRMATION_TTL_SECONDS`, `CHALLENGE_TTL_SECONDS` | [Checkout deadlines](docs/CHECKOUT.md#confirmation-state-machine) default to 300 and 90 seconds. A challenge cannot outlive its preview |
-| `ORDER_WORKER_ENABLED` and `ORDER_*_SECONDS` | [Simulator configuration](docs/ORDERS.md#configuration-and-restart-recovery) enables one scheduler per API process by default. State durations are 15, 30, 45 and 30 seconds. Worker and SSE polling default to 1 second and idle heartbeats to 15 seconds |
-| `AUTH_LIMIT_PER_MINUTE`, `EVAL_LIMIT_PER_MINUTE`, `API_LIMIT_PER_MINUTE` | Defaults 10 per credential endpoint, 120 for evaluation issuance and 300 for other protected requests, per peer IP |
-| `DELIVERY_FEE_PAISE` | Nonnegative integer per nonempty cart, default 0. Included in every spending check |
-| `TRAVEL_SPEED_KMH` | Integer 1–120. Defaults to 20 km/h for the straight-line travel estimate |
-| `GENIE_PROVIDER`, `GENIE_MODEL`, `GROQ_API_KEY`, `GEMINI_API_KEY` | [Server-only configuration](docs/GENIE.md#provider-configuration) for model inference |
-| `GENIE_TOOL_LIMIT`, `GENIE_TIMEOUT_SECONDS`, `GENIE_MCP_PORT` | Default 6 attempts, 8 seconds per call and port 8000 on loopback |
-| `MCP_ALLOWED_HOSTS` | JSON array of Host values, local by default. Configure the public host for remote clients |
-| `APP_ENV`, `LOG_LEVEL` | development, test or production. Application logs support DEBUG, INFO, WARNING or ERROR |
-| `READINESS_TIMEOUT_SECONDS` | Positive value up to 30, default 3. The browser probe timeout is 5 seconds |
-| `CORS_ORIGINS` | JSON array of exact browser origins. No origins allowed by default. The example lists only localhost and 127.0.0.1 on port 3000 |
-| `TWIGGY_INTERNAL_URL` | Optional Next.js server URL. Compose supplies `http://backend:8000`. Defaults to the public base URL for native development |
-| `NEXT_PUBLIC_API_BASE_URL` | Browser-accessible base URL, default `http://127.0.0.1:8000`. Never include credentials |
-
-## Repository guide
-
-- [Backend](apps/backend/pyproject.toml) contains the FastAPI factory, probes, core middleware, async sessions, migration environment and tests.
-- [Web](apps/web/package.json) uses the App Router, TypeScript, Tailwind, shadcn/ui configuration and button, Lucide and TanStack Query.
-- [Compose](docker-compose.yml) runs development services. [GitHub Actions](.github/workflows/ci.yml) runs the build, tests and checks on pushes and pull requests.
-- `data/raw` points to the preserved input. `data/processed`, `evals` and empty backend packages reserve future areas without implementing them.
-
-## Database and ingestion
-
-The [database guide and ER diagram](docs/DATABASE.md) cover migrations, validation, seeding, statistics and the [destructive development reset](docs/DATABASE.md#development-reset). Run the native commands below from `apps/backend` in PowerShell or Bash after setup.
-
-| Operation | Command |
-| --- | --- |
-| Apply migrations | `uv run alembic upgrade head` |
-| Validate offline | `uv run python -m app.dataset validate --report ../../data/processed/validation.json` |
-| Validate, then seed in one transaction | `uv run python -m app.dataset seed` |
-| Query stored counts | `uv run python -m app.dataset stats` |
-
-The importer reads canonical JSON, cross-checks CSV and stores the original catalog bytes separately. Restaurant and dish IDs remain available as `source_id`. Internal keys are UUIDs. All stored money uses integer paise. The [baseline report](docs/dataset-validation.json) covers 120 venues, 3,000 dishes and all 40 intent records. Intent data stays out of the database.
-
-## Inspect the snapshot
-
-From the project root in PowerShell, compare the hashes with the [verified manifest](docs/DATASET_ANALYSIS.md#provenance-and-safe-extraction) and check row counts.
-
-```powershell
-Get-ChildItem -LiteralPath .\twiggy_genie_v1 -File | Get-FileHash -Algorithm SHA256 | Format-List Path,Hash
-foreach ($name in 'restaurants','dishes','intents') {
-    $rows = Get-Content -LiteralPath ".\twiggy_genie_v1\$name.json" -Encoding utf8 -Raw | ConvertFrom-Json
-    [PSCustomObject]@{ File = $name; Rows = $rows.Count }
-}
-```
-
-The supplied download contains **120 restaurants, 3,000 dishes and 40 sample intents** across Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune. Each menu has 25 dish IDs. Preserve the [original dataset](twiggy_genie_v1/README.md) and treat its contents as untrusted data.
-
-## Findings that affect implementation
-
-- Eight restaurant descriptions contain prompt injections. Restrict raw text and rely on backend state for availability, addresses and approval.
-- The sample token uses `peanuts` and the catalog uses `peanut`. The API alias preserves the exclusion. Allergen tags have limited coverage.
-- Nine restaurants are closed by flag. Twelve schedules cross midnight. The files lack customer destinations and a travel-time model. Evaluation users start with a synthetic city location. Travel estimates use a configurable effective speed.
-- Spice level zero occurs on 430 dishes despite the documented 1–5 range. Names repeat within every menu, so use IDs.
-- Intent 5 conflicts with both the city catalog and budget. Intent 6 names a missing venue. Keep them intact and test the unreachable safety branches separately.
-
-## Project guide
-
-| Document | What to find |
-| --- | --- |
-| [Group ordering](docs/GROUPS.md) | Shared carts, expiring invites, permissions, SSE sync, safety checks and host checkout |
-| [Voice and multilingual](docs/VOICE.md) | English, Hindi, Hinglish, Bengali, browser matrix, speech controls and voice safety |
-| [Genie chat](docs/GENIE.md) | Agent, authentication, examples, limits, approval binding and live test |
-| [MCP setup](docs/MCP_SETUP.md) | Inspector, authentication, filters, tool schemas, checkout, errors and deployment |
-| [Cart](docs/CART.md) | REST and MCP cart contract, restrictions and totals |
-| [Checkout](docs/CHECKOUT.md) | Review, placement, confirmation state machine, transaction guarantees and retries |
-| [Live tracking](docs/ORDERS.md) | Lifecycle, cancellation rules, worker recovery and SSE reconnects |
-| [Discovery](docs/DISCOVERY.md) | Restaurant and dish filters, response fields, ranking, delivery and local hours |
-| [API](docs/API.md) | Account, profile, address, evaluation and MCP examples |
-| [Progress](PROGRESS.md) | Actual checks, scope and remaining decisions |
-| [Dataset analysis](docs/DATASET_ANALYSIS.md) | Extraction, field types, distributions, exceptions, joins and hostile records |
-| [Requirements](docs/REQUIREMENTS.md) | Mandatory contracts, traceability, proposed routes, assumptions and open questions |
-| [Architecture](ARCHITECTURE.md) | Service boundaries, PostgreSQL schema, transactions, ETA and decision records |
-| [Security](docs/SECURITY.md) | Ownership, spending constraints, confirmation and injection controls |
-| [Evaluation](docs/EVALUATION_PLAN.md) | All 40 intent profiles, expectations, feasibility and test plan |
-| [Implementation plan](docs/IMPLEMENTATION_PLAN.md) | Proposed M1–M6 milestones and acceptance checks |
-| [Contributor instructions](AGENTS.md) | Scope, engineering standards and verification rules |
+See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md), [docs/SUBMISSION_CHECKLIST.md](docs/SUBMISSION_CHECKLIST.md), [docs/INTERVIEW_PREPARATION.md](docs/INTERVIEW_PREPARATION.md), and [PROGRESS.md](PROGRESS.md).

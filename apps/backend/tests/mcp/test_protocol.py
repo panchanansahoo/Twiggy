@@ -48,7 +48,7 @@ async def connected(
             async with ClientSession(read, write) as client:
                 answer = await client.initialize()
                 assert answer.serverInfo.name == "Twiggy Genie"
-                assert answer.serverInfo.version == "0.15.0"
+                assert answer.serverInfo.version == "1.0.0"
                 assert answer.capabilities.tools is not None
                 assert session_id() is None
                 yield client, http

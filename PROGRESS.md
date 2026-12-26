@@ -1,5 +1,27 @@
 # Project progress
 
+## v1.0.0 · Production readiness and submission preparation · 26 December 2026
+
+Prepared production deployment artifacts, hardened configuration, updated CI/CD, bumped all manifests (`pyproject.toml`, `package.json`, `package-lock.json`, `main.py`, `transport.py`) to `1.0.0`, and completed submission documentation:
+
+- **Deployment artifacts:** [Dockerfile.prod](apps/backend/Dockerfile.prod) (multi-stage non-root image, no `--reload`, graceful shutdown, `/health` `HEALTHCHECK`), [render.yaml](render.yaml) (persistent Render web service blueprint with `sync: false` secrets), [vercel.json](apps/web/vercel.json), and [ingest_dataset.py](scripts/ingest_dataset.py).
+- **Production hardening:** Added optional managed `POSTGRES_URL` parsing (Supabase/Neon/Render/Railway), async pool tuning (`DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT_SECONDS`, `DB_POOL_RECYCLE_SECONDS`), `DB_SSL_MODE`, `X-Forwarded-Proto: https` HSTS handling, sanitized HTTPS `ERROR_WEBHOOK_URL` hook, and standalone order worker CLI ([`app/workers/__main__.py`](apps/backend/app/workers/__main__.py)).
+- **CI/CD & docs:** Added explicit MCP protocol test step to [.github/workflows/ci.yml](.github/workflows/ci.yml). Rewrote [README.md](README.md) (all 20 sections) and [ARCHITECTURE.md](ARCHITECTURE.md) (diagrams + ADRs 001–083), and added [DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md), [SUBMISSION_CHECKLIST.md](docs/SUBMISSION_CHECKLIST.md), [INTERVIEW_PREPARATION.md](docs/INTERVIEW_PREPARATION.md), and [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+
+### Verification for v1.0.0
+
+| Check | Result |
+| --- | --- |
+| Backend quality | `ruff format`, `ruff check` (across backend, `scripts`, `evals`), strict `mypy` (160 sources), and `alembic check` passed |
+| Backend targeted suites | **20 passed, 0 failed** in 19.23 s (`test_probes.py`, `tests/mcp/test_protocol.py` after updating expected version to `1.0.0` and `PUT` CORS row to allowed). Earlier run passed `test_config.py`, `tests/groups/test_groups.py`, and `tests/agent/test_languages.py` (84 passed before those 6 assertion updates) |
+| Evaluation framework | **8 passed, 0 failed** in 3.00 s (`pytest evals -q`) |
+| Dataset hashes | All 6 original `twiggy_genie_v1/` SHA-256 hashes verified via `scripts/ingest_dataset.py --verify-only` |
+| Web build & E2E | `eslint . --max-warnings=0`, `next typegen && tsc --noEmit`, `next build`, and **31/31** Chrome Playwright tests passed in 43.0 s (`status`, `checkout`, `orders`, `groups`, `voice`, `experience`) |
+| Production Docker | `docker build -f apps/backend/Dockerfile.prod -t twiggy-backend:v1.0.0 .` succeeded cleanly |
+| Render workspace audit | Read-only check confirmed no Twiggy service or PostgreSQL instance is currently deployed |
+
+**Not run / external pending:** No cloud deployment (Vercel, Render/Railway, Supabase/Neon) was created, external deployed MCP connectivity was not tested, `tests.safety.run --full` and `tests/web_journeys.py` were not re-run after v1.0.0 hardening, live hosted LLM evaluation was not re-run (archived `34/40` Groq live run remains from v0.13.0), GitHub repository visibility/unlock-time check and dataset redistribution permission check remain manual items in [SUBMISSION_CHECKLIST.md](docs/SUBMISSION_CHECKLIST.md).
+
 ## v0.16.0 · Collaborative group food ordering · 26 December 2026
 
 [Group ordering](docs/GROUPS.md) covers GR01–GR04. [Migration 0009](apps/backend/alembic/versions/0009_group_orders.py) adds `group_orders`, `group_members`, `group_invites`, and `group_cart_items` without modifying existing single-user cart, checkout, or order schemas. Hosts create groups, choose restaurants, issue/revoke expiring invitation links (SHA-256 digests only), manage shared diet/allergen/budget rules, remove participants, lock/unlock carts, close sessions, preview checkout, and confirm orders. Participants join via invite links (same city), view shared carts with clear item ownership, and edit only their own items while `open`.

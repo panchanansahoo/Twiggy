@@ -58,8 +58,13 @@ async def correlate(request: Request, call_next: RequestResponseEndpoint) -> Res
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
-        if request.url.scheme == "https":
-            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        forwarded_https = request.headers.get("x-forwarded-proto", "").lower() == "https"
+        if request.url.scheme == "https" or (
+            forwarded_https
+            and getattr(request.app.state, "settings", None) is not None
+            and request.app.state.settings.app_env == "production"
+        ):
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         if request.url.path.startswith(("/api/", "/mcp")):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Content-Security-Policy"] = (

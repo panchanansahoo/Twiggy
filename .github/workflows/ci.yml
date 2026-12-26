@@ -53,6 +53,10 @@ jobs:
           uv run python -m app.dataset stats
           uv run python -m tests.safety.run --full
 
+      - name: Verify MCP Streamable HTTP protocol contract
+        working-directory: apps/backend
+        run: uv run pytest -q tests/mcp/test_protocol.py
+
       - name: Verify the evaluation framework without a hosted model
         run: uv run --project apps/backend python -m pytest -c apps/backend/pyproject.toml evals -q
 
