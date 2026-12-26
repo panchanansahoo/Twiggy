@@ -48,12 +48,13 @@ flowchart TD
 
 ## 3. Database ER diagram
 
-Nine Alembic revisions (`0001`–`0009`) manage 28 normalized tables. Money is always stored as integer **paise**; internal PKs are UUIDs while catalog source IDs (`R001`, `D0001`) are preserved uniquely.
+Eleven Alembic revisions (`0001`–`0011`) manage 30 normalized application tables (31 total including `alembic_version`). Money is always stored as integer **paise**; internal PKs are UUIDs while catalog source IDs (`R001`, `D0001`) are preserved uniquely.
 
 ```mermaid
 erDiagram
     users ||--|| user_profiles : has
     users ||--o{ auth_sessions : owns
+    users ||--o{ account_tokens : verifies
     users ||--o{ addresses : owns
     users ||--o{ carts : owns
     users ||--o{ orders : places
@@ -74,6 +75,7 @@ erDiagram
     group_orders ||--o{ group_members : has
     group_orders ||--o{ group_invites : issues
     group_orders ||--o{ group_cart_items : holds
+    group_orders ||--o{ group_checkout_requests : records
     group_members ||--o{ group_cart_items : owns
     group_orders |o--o| orders : placed_as
 ```
@@ -222,6 +224,7 @@ stateDiagram-v2
 | 076–079 | v0.16.0 | Dedicated group tables, SHA-256 invite digests, deterministic locking, live group SSE sync |
 | 080–083 | v1.0.0 | Multi-stage `Dockerfile.prod`, managed `POSTGRES_URL` + pooling + TLS, standalone `app.workers`, sanitized HTTPS error hook |
 | 084–085 | Submission rehearsal | Milder replacement through MCP and direct connections to the public API |
+| 086–087 | v1.0.0 (`0010`–`0011`) | Group checkout idempotency ledger (`group_checkout_requests`), single-use SHA-256 `account_tokens`, periodic eval TTL cleanup, optional ETA road factor |
 
 ### 084. Resolve a milder replacement in two steps
 
