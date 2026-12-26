@@ -55,15 +55,16 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for component, ER, LangGraph, MCP sequenc
 
 > **Deployment status:**
 > - **GitHub repository:** Public (`https://github.com/panchanansahoo/Twiggy`, created `2026-12-26T14:15:47Z`, branch `main`).
+> - **Frontend (Vercel Production):** **Live** at [`https://twiggy-genie-liart-six.vercel.app`](https://twiggy-genie-liart-six.vercel.app) (`prj_l7rZNDXMJAfxSSAUaEJfQtSJmcpY`, `panchanansahoo/Twiggy` `apps/web`, auto-deploys from `main`).
 > - **Database (Supabase PostgreSQL 17.12):** Provisioned (`twiggy-genie` / `lkhmnyfszvdoyxqmoiao`, `ap-south-1` Mumbai), migrated to Alembic `0009`, RLS enabled on all 29 tables (PostgREST Data API locked down). Catalog seeding pending DB connection string.
-> - **Backend + `/mcp` (Render Free tier):** Provisioned (`twiggy-genie-api` / `srv-dcntnbss728c73fe1i00`, Singapore). Image builds cleanly; waiting for `POSTGRES_URL` (Supabase Session pooler, port `5432`) and `JWT_SECRET` in the Render Dashboard before live `/health`, `/ready`, and external `/mcp` verification. Note: Render free tier sleeps after 15 minutes idle.
-> - **Frontend (Vercel):** Not deployed yet (`apps/web/vercel.json` is ready).
+> - **Backend + `/mcp` (Render Free tier):** Provisioned (`twiggy-genie-api` / `srv-dcntnbss728c73fe1i00`, Singapore). Image builds cleanly; `MCP_ALLOWED_HOSTS` and `CORS_ORIGINS` are wired to the live Vercel origins. Waiting for `POSTGRES_URL` (Supabase Session pooler, port `5432`) and `JWT_SECRET` in the Render Dashboard before live `/health`, `/ready`, and external `/mcp` verification. Note: Render free tier sleeps after 15 minutes idle.
 
 | Surface | Local URL | Cloud URL |
 | --- | --- | --- |
-| Web app | `http://127.0.0.1:3000` | Pending Vercel deploy |
-| Genie chat & voice | `http://127.0.0.1:3000/genie` | Pending Vercel deploy |
-| Group ordering | `http://127.0.0.1:3000/groups` | Pending Vercel deploy |
+| Web app | `http://127.0.0.1:3000` | [`https://twiggy-genie-liart-six.vercel.app`](https://twiggy-genie-liart-six.vercel.app) (live) |
+| Genie chat & voice | `http://127.0.0.1:3000/genie` | [`https://twiggy-genie-liart-six.vercel.app/genie`](https://twiggy-genie-liart-six.vercel.app/genie) (needs live backend) |
+| Group ordering | `http://127.0.0.1:3000/groups` | [`https://twiggy-genie-liart-six.vercel.app/groups`](https://twiggy-genie-liart-six.vercel.app/groups) (needs live backend) |
+| Service status | `http://127.0.0.1:3000/status` | [`https://twiggy-genie-liart-six.vercel.app/status`](https://twiggy-genie-liart-six.vercel.app/status) (live) |
 | API docs / OpenAPI | `http://127.0.0.1:8000/docs` | `https://twiggy-genie-api-eqlf.onrender.com/docs` (pending secrets + redeploy) |
 | MCP endpoint | `http://127.0.0.1:8000/mcp` | `https://twiggy-genie-api-eqlf.onrender.com/mcp` (pending secrets + redeploy) |
 | Health / Readiness | `http://127.0.0.1:8000/health` · `/ready` | `https://twiggy-genie-api-eqlf.onrender.com/health` · `/ready` (pending secrets + redeploy) |
