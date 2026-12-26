@@ -288,7 +288,7 @@ async def test_development_reset(session: AsyncSession, catalog: Validation) -> 
         assert (await statistics(session))["restaurants"] == 120
     await reset_development(session, settings, settings.postgres_db)
     assert (await statistics(session))["restaurants"] == 0
-    assert await session.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
+    assert await session.scalar(text("SELECT version_num FROM alembic_version")) == "0009"
 
 
 async def test_identity_constraints(session: AsyncSession) -> None:

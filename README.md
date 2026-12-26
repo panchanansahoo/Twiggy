@@ -53,16 +53,20 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for component, ER, LangGraph, MCP sequenc
 
 ## 5. Live demo links
 
-> **Deployment status:** No cloud frontend, backend, or managed PostgreSQL instance has been provisioned or verified in this workspace yet. Ready-to-deploy configs are checked in at [render.yaml](render.yaml), [Dockerfile.prod](apps/backend/Dockerfile.prod), and [vercel.json](apps/web/vercel.json). Update the table below once deployed and externally verified.
+> **Deployment status:**
+> - **GitHub repository:** Public (`https://github.com/panchanansahoo/Twiggy`, created `2026-12-26T14:15:47Z`, branch `main`).
+> - **Database (Supabase PostgreSQL 17.12):** Provisioned (`twiggy-genie` / `lkhmnyfszvdoyxqmoiao`, `ap-south-1` Mumbai), migrated to Alembic `0009`, RLS enabled on all 29 tables (PostgREST Data API locked down). Catalog seeding pending DB connection string.
+> - **Backend + `/mcp` (Render Free tier):** Provisioned (`twiggy-genie-api` / `srv-dcntnbss728c73fe1i00`, Singapore). Image builds cleanly; waiting for `POSTGRES_URL` (Supabase Session pooler, port `5432`) and `JWT_SECRET` in the Render Dashboard before live `/health`, `/ready`, and external `/mcp` verification. Note: Render free tier sleeps after 15 minutes idle.
+> - **Frontend (Vercel):** Not deployed yet (`apps/web/vercel.json` is ready).
 
-| Surface | Local URL | Deployed URL |
+| Surface | Local URL | Cloud URL |
 | --- | --- | --- |
-| Web app | `http://127.0.0.1:3000` | Not deployed yet |
-| Genie chat & voice | `http://127.0.0.1:3000/genie` | Not deployed yet |
-| Group ordering | `http://127.0.0.1:3000/groups` | Not deployed yet |
-| API docs / OpenAPI | `http://127.0.0.1:8000/docs` | Not deployed yet |
-| MCP endpoint | `http://127.0.0.1:8000/mcp` | Not deployed yet |
-| Health / Readiness | `http://127.0.0.1:8000/health` · `/ready` | Not deployed yet |
+| Web app | `http://127.0.0.1:3000` | Pending Vercel deploy |
+| Genie chat & voice | `http://127.0.0.1:3000/genie` | Pending Vercel deploy |
+| Group ordering | `http://127.0.0.1:3000/groups` | Pending Vercel deploy |
+| API docs / OpenAPI | `http://127.0.0.1:8000/docs` | `https://twiggy-genie-api-eqlf.onrender.com/docs` (pending secrets + redeploy) |
+| MCP endpoint | `http://127.0.0.1:8000/mcp` | `https://twiggy-genie-api-eqlf.onrender.com/mcp` (pending secrets + redeploy) |
+| Health / Readiness | `http://127.0.0.1:8000/health` · `/ready` | `https://twiggy-genie-api-eqlf.onrender.com/health` · `/ready` (pending secrets + redeploy) |
 
 ## 6. Local setup
 

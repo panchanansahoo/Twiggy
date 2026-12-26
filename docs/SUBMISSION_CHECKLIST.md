@@ -34,13 +34,19 @@ Status is recorded honestly against verified evidence in this workspace. Uncheck
 - [x] Reproducible dataset verification/seeding script (`scripts/ingest_dataset.py`).
 - [x] Complete `README.md` (all 20 sections), `ARCHITECTURE.md` (diagrams + ADRs), `docs/DEMO_SCRIPT.md`, `docs/INTERVIEW_PREPARATION.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/VOICE.md`, and `docs/GROUPS.md`.
 
+## Completed cloud & repo milestones
+
+- [x] **Public GitHub repository verified:** `https://github.com/panchanansahoo/Twiggy` (`private: false`, created `2026-12-26T14:15:47Z`, branch `main`). Confirm timestamp against your assessment unlock time.
+- [x] **Supabase PostgreSQL provisioned & migrated:** `twiggy-genie` (`lkhmnyfszvdoyxqmoiao`, `ap-south-1` Mumbai, PostgreSQL 17.12, `ACTIVE_HEALTHY`). All migrations `0001`–`0009` applied (`alembic_version='0009'`), RLS enabled and `anon`/`authenticated` privileges revoked across all 29 tables.
+- [x] **Render backend + `/mcp` service provisioned:** `twiggy-genie-api` (`srv-dcntnbss728c73fe1i00`, free tier, Singapore, URL `https://twiggy-genie-api-eqlf.onrender.com`). Docker build succeeded; non-secret env vars including `MCP_ALLOWED_HOSTS` configured. Fails fast on boot until `POSTGRES_URL` and `JWT_SECRET` are added.
+
 ## Pending manual / external actions
 
-- [ ] **Confirm repository visibility & unlock timestamp:** Verify in GitHub settings that `panchanansahoo/Twiggy` is **public** and was created after the assessment unlock time.
+- [ ] **Confirm assessment unlock timestamp:** Verify `2026-12-26T14:15:47Z` is after your official assessment unlock time.
 - [ ] **Verify dataset redistribution permissions:** `twiggy_genie_v1/README.md` does not include an explicit open-source redistribution license. Confirm with India AI Open organizers whether raw snapshot files may remain in a public repository; if not, remove `twiggy_genie_v1/` from Git history and direct evaluators to supply their own copy via `scripts/ingest_dataset.py --source <path>`.
-- [ ] **Provision managed PostgreSQL** (Supabase or Neon) and set `POSTGRES_URL` + `DB_SSL_MODE=require`.
-- [ ] **Deploy backend + MCP** to Render (using `render.yaml`) or Railway on a **persistent** plan (avoid sleeping free tiers for evaluator access), run `alembic upgrade head` and `python scripts/ingest_dataset.py`, and set `CORS_ORIGINS`, `MCP_ALLOWED_HOSTS`, `JWT_SECRET`, and optional `GROQ_API_KEY` / `GEMINI_API_KEY`.
-- [ ] **Deploy frontend** to Vercel (`apps/web` root directory with `NEXT_PUBLIC_API_BASE_URL` pointing to the deployed HTTPS backend URL).
-- [ ] **Verify deployed external MCP endpoint:** Run an external MCP client (Inspector or Python SDK) against `https://<backend-host>/mcp` confirming no redirects, no HTML login pages, valid token issuance via `POST /api/eval/token`, and end-to-end checkout/tracking.
+- [ ] **Add secrets in Render Dashboard & redeploy:** Set `POSTGRES_URL` (use the Supabase **Session pooler** IPv4 string, port `5432`, from Project Settings → Database → Connect) and `JWT_SECRET` (≥ 32 random chars), plus optional `GROQ_API_KEY` / `GEMINI_API_KEY`. Then trigger a manual deploy.
+- [ ] **Seed the Supabase catalog:** Run `POSTGRES_URL="<session-pooler-url>" uv run python -m app.dataset seed` from `apps/backend` (or `python scripts/ingest_dataset.py`) to populate all 120 restaurants, 3,000 dishes, and archived source digests.
+- [ ] **Deploy frontend to Vercel:** Import `panchanansahoo/Twiggy` with Root Directory `apps/web`, set `NEXT_PUBLIC_API_BASE_URL=https://twiggy-genie-api-eqlf.onrender.com`, deploy, and update `CORS_ORIGINS` on Render to `["https://<your-vercel-domain>"]`.
+- [ ] **Verify deployed external MCP endpoint:** Run an external MCP client (Inspector or Python SDK) against `https://twiggy-genie-api-eqlf.onrender.com/mcp` confirming no redirects, no HTML login pages, valid token issuance via `POST /api/eval/token`, and end-to-end checkout/tracking.
 - [ ] **Re-run live hosted LLM evaluation on v1.0.0** (the archived `34/40` Groq live run in `evals/results/` was executed at v0.13.0 using `openai/gpt-oss-20b`).
-- [ ] **Record demo video** following [DEMO_SCRIPT.md](DEMO_SCRIPT.md) and add final live demo URLs to `README.md`.
+- [ ] **Record demo video** following [DEMO_SCRIPT.md](DEMO_SCRIPT.md) and add final Vercel URL to `README.md`.
