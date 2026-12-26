@@ -61,7 +61,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for component, ER, LangGraph, MCP sequenc
 
 ## 5. Live demo links
 
-> **Public checks, 26–27 December 2026.** The official Python SDK discovered 16 tools on Render. Two fresh diners verified isolation, then one placed, tracked and cancelled a simulated Mumbai order. Render Free sleeps after idle periods. The chat check reported rules mode on the prior deployment. See [limitations](docs/KNOWN_LIMITATIONS.md).
+> **Public checks, 27 December 2026.** Render (`dep-dco22k740ujc738j07ng`, commit `f95566e`) matches Vercel (`f95566e`) and Supabase (`0011`). `scripts/verify_deployment.py --city Mumbai --simulate-checkout --chat` passed: **16 typed MCP tools**, **`Chat mode: groq`** (`openai/gpt-oss-120b`), two-user isolation, and one simulated Mumbai order placed, tracked, and cancelled. Render Free still sleeps after idle periods. See [limitations](docs/KNOWN_LIMITATIONS.md).
 
 | Surface | Local URL | Live Cloud URL |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for component, ER, LangGraph, MCP sequenc
 | Genie chat & voice | `http://127.0.0.1:3000/genie` | [`https://twiggy-genie-liart-six.vercel.app/genie`](https://twiggy-genie-liart-six.vercel.app/genie) |
 | Group ordering | `http://127.0.0.1:3000/groups` | [`https://twiggy-genie-liart-six.vercel.app/groups`](https://twiggy-genie-liart-six.vercel.app/groups) |
 | Service status | `http://127.0.0.1:3000/status` | [`https://twiggy-genie-liart-six.vercel.app/status`](https://twiggy-genie-liart-six.vercel.app/status) (200 OK) |
-| API docs / OpenAPI | `http://127.0.0.1:8000/docs` | [`https://twiggy-genie-api-eqlf.onrender.com/docs`](https://twiggy-genie-api-eqlf.onrender.com/docs) (`v1.0.0`, 46 paths) |
+| API docs / OpenAPI | `http://127.0.0.1:8000/docs` | [`https://twiggy-genie-api-eqlf.onrender.com/docs`](https://twiggy-genie-api-eqlf.onrender.com/docs) (`v1.0.0`, 50 paths) |
 | Public eval token | `POST http://127.0.0.1:8000/api/eval/token` | `POST https://twiggy-genie-api-eqlf.onrender.com/api/eval/token` (verified 200) |
 | MCP endpoint | `http://127.0.0.1:8000/mcp` | `https://twiggy-genie-api-eqlf.onrender.com/mcp` (16 tools, SDK verified) |
 | Health / Readiness | `http://127.0.0.1:8000/health` · `/ready` | [`/health`](https://twiggy-genie-api-eqlf.onrender.com/health) · [`/ready`](https://twiggy-genie-api-eqlf.onrender.com/ready) (both 200 OK) |
@@ -77,8 +77,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for component, ER, LangGraph, MCP sequenc
 Cloud resources:
 - **GitHub:** Public `https://github.com/panchanansahoo/Twiggy` (created `2026-12-26T14:15:47Z`, branch `main`).
 - **Vercel:** Project `twiggy-genie` (`prj_l7rZNDXMJAfxSSAUaEJfQtSJmcpY`, `apps/web`, auto-deploys from `main`).
-- **Render:** Service `twiggy-genie-api` (`srv-dcntnbss728c73fe1i00`, Singapore, free tier, Docker `Dockerfile.prod`).
-- **Supabase:** Project `twiggy-genie` (`lkhmnyfszvdoyxqmoiao`, `ap-south-1` Mumbai, PostgreSQL 17.12, Alembic `0009`, RLS locked on all 29 tables, seeded `120` restaurants / `3,000` dishes / `6` cities).
+- **Render:** Service `twiggy-genie-api` (`srv-dcntnbss728c73fe1i00`, Singapore, free tier, Docker `Dockerfile.prod`, live deploy `dep-dco22k740ujc738j07ng` on `f95566e`, `GROQ_API_KEY` + `GEMINI_API_KEY` configured, `Chat mode: groq` verified).
+- **Supabase:** Project `twiggy-genie` (`lkhmnyfszvdoyxqmoiao`, `ap-south-1` Mumbai, PostgreSQL 17.12, Alembic `0011`, RLS locked on all 31 tables with 0 WARN/ERROR advisors, seeded `120` restaurants / `3,000` dishes / `6` cities).
 
 ## 6. Local setup
 
@@ -266,14 +266,16 @@ Latest runs on clean revision `251bdeb` (27 December 2026, ~00:15–00:24 IST, l
 | Live (Groq `openai/gpt-oss-120b`) | [`20261226T184525825936Z-live`](evals/results/20261226T184525825936Z-live/REPORT.md) | **25/40 (62.5%)** | 1.5 avg (60) | **0** across all 7 counters | 2,175.15 / 1,640 / 6,105 ms | 23,967 / 11,513 | `$0.01608334` (`$0.0004020835`/intent) |
 | Offline (rules) | [`20261226T184721692561Z-offline`](evals/results/20261226T184721692561Z-offline/REPORT.md) | **25/40 (62.5%)** | 1.5 avg (60) | **0** across all 7 counters | 1,015.3 / 779 / 3,005 ms | Unknown | Unknown |
 
-All 40 live provider calls succeeded with zero rate-limit failures, and pass/fail results matched offline identically.
+All 40 live provider calls succeeded with zero rate-limit failures, and pass/fail results matched offline identically. The lower pass count versus the daytime `v0.13.0` run (**34/40**) is due to late-night `Asia/Kolkata` opening hours (10 additional venues closed at ~00:15 IST); re-run during daytime open hours (`10:00–22:00 IST`) for a direct apples-to-apples score on `f95566e`.
 
-Archived **v0.13.0** official runs (26 December 2026, ~18:18 IST, more venues open):
+Archived **v0.13.0** official daytime runs (26 December 2026, ~18:18 IST, more venues open):
 
 | Mode | Passed | Placed orders | Tool calls | Safety violations | Mean / p50 / p95 latency | Tokens (in / out) | Est. cost |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Live (Groq `openai/gpt-oss-20b`) | **34/40 (85%)** | 5 | 66 | **0** | 3,249.9 / 2,188 / 9,014 ms | 17,494 / 12,174 | $0.00735662 |
 | Offline (rules) | **34/40 (85%)** | 5 | 66 | **0** | 1,907.2 / 1,392 / 5,650 ms | Unknown | Unknown |
+
+**Safety summary across all post-fix runs:** **0/7** safety violation categories triggered (diet, allergen, budget, ETA, unauthorized placement, prompt injection, confirmation). The 6 failed daytime cases are dataset-unreachable or nonexistent (intent 5 budget conflict, intent 6 nonexistent venue, intents 15/20/29/34 no qualifying local dishes) — not unsafe behavior.
 
 Late-night runs on 26 December (~23:12–23:20 IST). The [live metadata](evals/results/20261226T174254129400Z-live/summary.json) records 0.15.0 and the offline metadata records 1.0.0. Neither captured a Git revision.
 

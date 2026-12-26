@@ -1,6 +1,6 @@
 # Twiggy Genie v1.0.0 — Demo script
 
-Target duration: **5–7 minutes**. Use a running local or deployed stack with PostgreSQL migrated to `0009` and the v1 catalog seeded. All orders, deliveries, and payments are simulated.
+Target duration: **5–7 minutes**. Use a running local or deployed stack with PostgreSQL migrated to `0011` and the v1 catalog seeded. All orders, deliveries, and payments are simulated.
 
 ## Pre-demo setup
 
@@ -44,9 +44,9 @@ Target duration: **5–7 minutes**. Use a running local or deployed stack with P
 
 ### 6. External MCP client & evaluation proof (45 s)
 - Call `POST /api/eval/token` and point out it returns **only** `{"token":"..."}` for a fresh isolated owner.
-- Show `docs/MCP_SETUP.md` and `evals/results/README.md` highlighting the **34/40 live** and **34/40 offline** official runs with **0 safety violations**.
+- Show `docs/MCP_SETUP.md` and `evals/results/README.md` highlighting **0 safety violations across all 7 categories** in both the archived daytime **34/40 live** (`v0.13.0`, `openai/gpt-oss-20b`) and clean late-night **25/40 live** (`251bdeb`, `openai/gpt-oss-120b`) official runs.
 - Show `docs/SAFETY_REPORT.md` (**53/53 safety cases passing** across 125 linked pytest nodes).
 
 ## Closing note
 
-Clearly distinguish what is verified locally (PostgreSQL, official MCP SDK, SSE, Playwright, deterministic rules, and archived Groq live run of v0.13.0) from what still requires target cloud credentials (hosted Vercel/Render/Supabase deployment and external URL MCP verification).
+Clearly state what is verified live in the cloud — Vercel frontend, Render backend + `/mcp` (`dep-dco22k740ujc738j07ng`, `f95566e`), Supabase PostgreSQL (`0011`, 31 tables), 16 MCP tools, simulated Mumbai order placement/tracking/cancellation, and live Groq chat (`openai/gpt-oss-120b`) — versus what remains optional or pending (Render Starter to eliminate idle sleep, daytime re-run of the 40-intent eval, `EMAIL_WEBHOOK_URL` for email verification/reset, and dataset redistribution confirmation).
