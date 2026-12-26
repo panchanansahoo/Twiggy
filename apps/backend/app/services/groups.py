@@ -670,6 +670,8 @@ async def join_group(
     if inv.max_uses is not None and inv.use_count >= inv.max_uses:
         raise Denied(Code.INVITE_EXHAUSTED)
     if existing:
+        if existing.removed_at is not None and inv.created_at <= existing.removed_at:
+            raise Denied(Code.INVITE_REVOKED)
         existing.status = "active"
         existing.removed_at = None
         existing.display_name = (profile.name or "Participant")[:80]

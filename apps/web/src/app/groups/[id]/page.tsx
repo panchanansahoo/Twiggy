@@ -20,7 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Diet, Notice, Skeleton } from "@/components/common";
 import { useShop } from "@/app/providers";
-import { api, type Dish, explain, money, type Venue } from "@/lib/shop";
+import { api, diets, type Dish, explain, money, type Venue } from "@/lib/shop";
 import { rupees } from "@/app/checkout/api";
 import {
   addGroupItem,
@@ -119,7 +119,7 @@ export default function GroupDetailPage({
   const restaurants = useQuery({
     queryKey: ["group-venues", group?.city],
     queryFn: () =>
-      api<VenueSearch>("restaurants?open_now=true&limit=30"),
+      api<VenueSearch>("restaurants?open_now=true&page_size=30"),
     enabled: !!group && group.role === "host" && group.status === "open",
   });
 
@@ -308,7 +308,14 @@ export default function GroupDetailPage({
             <Button
               variant="outline"
               disabled={busy}
-              onClick={() => act(() => closeGroup(id))}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Close this group order? All active invite links will be revoked.",
+                  )
+                )
+                  void act(() => closeGroup(id));
+              }}
             >
               <XCircle size={16} /> Close group
             </Button>
@@ -331,10 +338,10 @@ export default function GroupDetailPage({
           <p className="font-semibold">{group.shared_safety.note}</p>
           <p className="muted">
             {group.shared_safety.shared_diet
-              ? `Shared diet: ${group.shared_safety.shared_diet}. `
+              ? `Shared diet: ${diets[group.shared_safety.shared_diet] ?? group.shared_safety.shared_diet}. `
               : ""}
             {group.shared_safety.shared_allergens.length
-              ? `Shared exclusions: ${group.shared_safety.shared_allergens.join(", ")}. `
+              ? `Shared exclusions: ${group.shared_safety.shared_allergens.map((a) => a.replaceAll("_", " ")).join(", ")}. `
               : ""}
             {group.order_budget_paise !== null
               ? `Combined budget cap: ${money(group.order_budget_paise)}.`
@@ -373,13 +380,20 @@ export default function GroupDetailPage({
               </p>
             ) : (
               <p className="muted text-sm">
-                {isHost
-                  ? "Choose a restaurant so participants can add their dishes."
-                  : "Waiting for the host to select a restaurant."}
+                {group.status === "closed"
+                  ? "Group order is closed. No restaurant was selected."
+                  : isHost
+                    ? "Choose a restaurant so participants can add their dishes."
+                    : "Waiting for the host to select a restaurant."}
               </p>
             )}
             {isHost && isOpen && (
               <div className="space-y-2">
+                {restaurants.error && (
+                  <Notice retry={() => void restaurants.refetch()}>
+                    Unable to load open restaurants right now.
+                  </Notice>
+                )}
                 <div className="flex flex-wrap items-center gap-2">
                   <select
                     aria-label="Choose restaurant"

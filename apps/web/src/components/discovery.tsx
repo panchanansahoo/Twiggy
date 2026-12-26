@@ -591,7 +591,8 @@ export function Menu({ id }: { id: string }) {
               <p className="fine">
                 Spice {d.spice_level}/5 ·{" "}
                 {d.allergens?.length
-                  ? "Contains " + d.allergens.join(", ")
+                  ? "Contains " +
+                    d.allergens.map((a) => a.replaceAll("_", " ")).join(", ")
                   : d.allergens
                     ? "No listed allergens"
                     : "Allergens unknown"}

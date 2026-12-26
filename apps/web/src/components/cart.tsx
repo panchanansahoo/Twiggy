@@ -161,7 +161,10 @@ export function CartPanel({
               <div className="fine">Allergens unknown</div>
             )}
             {!!row.allergens?.length && (
-              <div className="fine">Contains {row.allergens.join(", ")}</div>
+              <div className="fine">
+                Contains{" "}
+                {row.allergens.map((a) => a.replaceAll("_", " ")).join(", ")}
+              </div>
             )}
             <Stepper name={row.name} id={row.id} qty={row.quantity} />
           </div>

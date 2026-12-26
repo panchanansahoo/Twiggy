@@ -83,6 +83,16 @@ def test_managed_postgres_url_and_pooling(monkeypatch: pytest.MonkeyPatch) -> No
     assert "secretpw" not in str(settings.database_url)
 
 
+def test_port_env_sets_loopback_mcp_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.main import create_app
+
+    monkeypatch.setenv("POSTGRES_PASSWORD", "sample")
+    monkeypatch.delenv("GENIE_MCP_PORT", raising=False)
+    monkeypatch.setenv("PORT", "10000")
+    app = create_app(Settings(_env_file=None))
+    assert app.state.genie_mcp_port == 10000
+
+
 def test_environment_and_url(monkeypatch: pytest.MonkeyPatch) -> None:
     password = "test:@/%#"
     monkeypatch.setenv("POSTGRES_PASSWORD", password)

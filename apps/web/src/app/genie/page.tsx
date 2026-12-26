@@ -17,6 +17,7 @@ import {
   Star,
   Timer,
   UserRound,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CartPanel } from "@/components/cart";
@@ -254,6 +255,9 @@ function Workspace({ user }: { user: Profile }) {
       </Button>
       <Link href="/explore">
         <Compass /> Explore restaurants
+      </Link>
+      <Link href="/groups">
+        <Users /> Group orders
       </Link>
       <Link href="/orders">
         <ReceiptText /> My orders

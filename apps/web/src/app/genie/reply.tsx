@@ -209,7 +209,10 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
                   <p className="fine">
                     {t("Spice", "तीखापन", "Mirch", "ঝাল")} {dish.spice_level}/5
                     {dish.allergens?.length
-                      ? " · Contains " + dish.allergens.join(", ")
+                      ? " · Contains " +
+                        dish.allergens
+                          .map((a) => a.replaceAll("_", " "))
+                          .join(", ")
                       : ""}
                   </p>
                 </div>

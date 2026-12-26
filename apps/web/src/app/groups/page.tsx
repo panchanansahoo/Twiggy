@@ -206,7 +206,7 @@ export default function GroupsPage() {
             </span>
             <input
               className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
-              placeholder="http://.../groups/join?token=..."
+              placeholder="https://.../groups/join?token=..."
               value={inviteInput}
               onChange={(e) => setInviteInput(e.target.value)}
             />

@@ -1,3 +1,4 @@
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -39,7 +40,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.database = database
     app.state.passwords = Passwords()
     app.state.genie_provider = configured_provider(config)
-    app.state.genie_mcp_port = config.genie_mcp_port
+    mcp_port = config.genie_mcp_port
+    if "GENIE_MCP_PORT" not in os.environ and (env_port := os.environ.get("PORT", "")).isdigit():
+        mcp_port = int(env_port)
+    app.state.genie_mcp_port = mcp_port
     app.include_router(chat.router)
     app.include_router(router)
     app.include_router(identity.public)
