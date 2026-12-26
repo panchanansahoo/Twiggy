@@ -53,21 +53,24 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for component, ER, LangGraph, MCP sequenc
 
 ## 5. Live demo links
 
-> **Deployment status:**
-> - **GitHub repository:** Public (`https://github.com/panchanansahoo/Twiggy`, created `2026-12-26T14:15:47Z`, branch `main`).
-> - **Frontend (Vercel Production):** **Live** at [`https://twiggy-genie-liart-six.vercel.app`](https://twiggy-genie-liart-six.vercel.app) (`prj_l7rZNDXMJAfxSSAUaEJfQtSJmcpY`, `panchanansahoo/Twiggy` `apps/web`, auto-deploys from `main`).
-> - **Database (Supabase PostgreSQL 17.12):** Provisioned (`twiggy-genie` / `lkhmnyfszvdoyxqmoiao`, `ap-south-1` Mumbai), migrated to Alembic `0009`, RLS enabled on all 29 tables (PostgREST Data API locked down). Catalog seeding pending DB connection string.
-> - **Backend + `/mcp` (Render Free tier):** Provisioned (`twiggy-genie-api` / `srv-dcntnbss728c73fe1i00`, Singapore). Image builds cleanly; `MCP_ALLOWED_HOSTS` and `CORS_ORIGINS` are wired to the live Vercel origins. Waiting for `POSTGRES_URL` (Supabase Session pooler, port `5432`) and `JWT_SECRET` in the Render Dashboard before live `/health`, `/ready`, and external `/mcp` verification. Note: Render free tier sleeps after 15 minutes idle.
+> **Deployment status (verified 26 December 2026):** Full cloud stack is **live and externally verified** end-to-end. Note: Render free tier sleeps after 15 minutes idle and runs in rules fallback mode until a hosted `GROQ_API_KEY` or `GEMINI_API_KEY` is added in the Render Dashboard.
 
-| Surface | Local URL | Cloud URL |
+| Surface | Local URL | Live Cloud URL |
 | --- | --- | --- |
-| Web app | `http://127.0.0.1:3000` | [`https://twiggy-genie-liart-six.vercel.app`](https://twiggy-genie-liart-six.vercel.app) (live) |
-| Genie chat & voice | `http://127.0.0.1:3000/genie` | [`https://twiggy-genie-liart-six.vercel.app/genie`](https://twiggy-genie-liart-six.vercel.app/genie) (needs live backend) |
-| Group ordering | `http://127.0.0.1:3000/groups` | [`https://twiggy-genie-liart-six.vercel.app/groups`](https://twiggy-genie-liart-six.vercel.app/groups) (needs live backend) |
-| Service status | `http://127.0.0.1:3000/status` | [`https://twiggy-genie-liart-six.vercel.app/status`](https://twiggy-genie-liart-six.vercel.app/status) (live) |
-| API docs / OpenAPI | `http://127.0.0.1:8000/docs` | `https://twiggy-genie-api-eqlf.onrender.com/docs` (pending secrets + redeploy) |
-| MCP endpoint | `http://127.0.0.1:8000/mcp` | `https://twiggy-genie-api-eqlf.onrender.com/mcp` (pending secrets + redeploy) |
-| Health / Readiness | `http://127.0.0.1:8000/health` · `/ready` | `https://twiggy-genie-api-eqlf.onrender.com/health` · `/ready` (pending secrets + redeploy) |
+| Web app | `http://127.0.0.1:3000` | [`https://twiggy-genie-liart-six.vercel.app`](https://twiggy-genie-liart-six.vercel.app) (200 OK) |
+| Genie chat & voice | `http://127.0.0.1:3000/genie` | [`https://twiggy-genie-liart-six.vercel.app/genie`](https://twiggy-genie-liart-six.vercel.app/genie) |
+| Group ordering | `http://127.0.0.1:3000/groups` | [`https://twiggy-genie-liart-six.vercel.app/groups`](https://twiggy-genie-liart-six.vercel.app/groups) |
+| Service status | `http://127.0.0.1:3000/status` | [`https://twiggy-genie-liart-six.vercel.app/status`](https://twiggy-genie-liart-six.vercel.app/status) (200 OK) |
+| API docs / OpenAPI | `http://127.0.0.1:8000/docs` | [`https://twiggy-genie-api-eqlf.onrender.com/docs`](https://twiggy-genie-api-eqlf.onrender.com/docs) (`v1.0.0`, 46 paths) |
+| Public eval token | `POST http://127.0.0.1:8000/api/eval/token` | `POST https://twiggy-genie-api-eqlf.onrender.com/api/eval/token` (verified 200) |
+| MCP endpoint | `http://127.0.0.1:8000/mcp` | `https://twiggy-genie-api-eqlf.onrender.com/mcp` (16 tools, SDK verified) |
+| Health / Readiness | `http://127.0.0.1:8000/health` · `/ready` | [`/health`](https://twiggy-genie-api-eqlf.onrender.com/health) · [`/ready`](https://twiggy-genie-api-eqlf.onrender.com/ready) (both 200 OK) |
+
+Cloud resources:
+- **GitHub:** Public `https://github.com/panchanansahoo/Twiggy` (created `2026-12-26T14:15:47Z`, branch `main`).
+- **Vercel:** Project `twiggy-genie` (`prj_l7rZNDXMJAfxSSAUaEJfQtSJmcpY`, `apps/web`, auto-deploys from `main`).
+- **Render:** Service `twiggy-genie-api` (`srv-dcntnbss728c73fe1i00`, Singapore, free tier, Docker `Dockerfile.prod`).
+- **Supabase:** Project `twiggy-genie` (`lkhmnyfszvdoyxqmoiao`, `ap-south-1` Mumbai, PostgreSQL 17.12, Alembic `0009`, RLS locked on all 29 tables, seeded `120` restaurants / `3,000` dishes / `6` cities).
 
 ## 6. Local setup
 
