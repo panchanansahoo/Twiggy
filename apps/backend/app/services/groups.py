@@ -287,7 +287,13 @@ async def _evaluate(
         else:
             host_customer = customers[group.host_user_id]
             travel = estimate_travel(
-                venue.lat, venue.lng, host_customer.lat, host_customer.lng, config.travel_speed_kmh
+                venue.lat,
+                venue.lng,
+                host_customer.lat,
+                host_customer.lng,
+                config.travel_speed_kmh,
+                road_factor=config.travel_road_factor,
+                buffer_minutes=config.travel_buffer_minutes,
             )
             if travel is not None and item_views:
                 eta = max(v.prep_minutes for v in item_views) + travel.minutes

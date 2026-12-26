@@ -141,8 +141,10 @@ Copy [.env.example](.env.example) (or run `python scripts/setup_env.py` to gener
 | `ACCESS_TTL_SECONDS`, `REFRESH_TTL_SECONDS`, `EVAL_TTL_SECONDS` | Token lifetimes (defaults: `900`, `604800`, `3600`) |
 | `AUTH_LIMIT_PER_MINUTE`, `EVAL_LIMIT_PER_MINUTE`, `API_LIMIT_PER_MINUTE` | PostgreSQL-backed per-IP limits (defaults: `10`, `120`, `300`) |
 | `CONFIRMATION_TTL_SECONDS`, `CHALLENGE_TTL_SECONDS` | Preview expiry (`300` s) and high-value second-approval window (`90` s) |
-| `DELIVERY_FEE_PAISE`, `TRAVEL_SPEED_KMH` | Fixed fee per non-empty cart (`0` paise) and straight-line speed (`20` km/h) |
+| `DELIVERY_FEE_PAISE`, `TRAVEL_SPEED_KMH`, `TRAVEL_ROAD_FACTOR`, `TRAVEL_BUFFER_MINUTES` | Fixed fee per non-empty cart (`0` paise), effective travel speed (`20` km/h), optional road multiplier (`1.0`), and buffer minutes (`0`) |
 | `ORDER_WORKER_ENABLED` and `ORDER_*_SECONDS` | Embedded simulator toggle (`true`) and stage durations (`15`, `30`, `45`, `30` s), polling (`1` s), heartbeat (`15` s) |
+| `EVAL_CLEANUP_ENABLED`, `EVAL_CLEANUP_RETENTION_SECONDS`, `EVAL_CLEANUP_INTERVAL_SECONDS` | Periodic cleanup of expired rate windows, stale sessions, account tokens, and unreferenced eval accounts (`true`, `86400` s, `3600` s) |
+| `EMAIL_WEBHOOK_URL`, `EMAIL_VERIFY_TTL_SECONDS`, `PASSWORD_RESET_TTL_SECONDS` | Optional HTTPS delivery hook for email verification (`86400` s) and password reset (`1800` s); fails closed with `503` when unset |
 | `GENIE_PROVIDER`, `GENIE_MODEL`, `GROQ_API_KEY`, `GEMINI_API_KEY` | Optional server-side LLM adapter (`groq` or `gemini`) |
 | `GENIE_TOOL_LIMIT`, `GENIE_TIMEOUT_SECONDS`, `GENIE_MCP_PORT` | Tool cap (`6`), call timeout (`8` s), and loopback MCP port (`8000`) |
 | `CORS_ORIGINS`, `MCP_ALLOWED_HOSTS` | Exact JSON arrays of allowed browser origins and MCP `Host` headers |
@@ -151,7 +153,7 @@ Copy [.env.example](.env.example) (or run `python scripts/setup_env.py` to gener
 
 ## 8. Database setup
 
-Migrations `0001` through `0009` create all normalized tables, indexes, opening-hours functions, append-only order journal triggers, chat checkpoints, meal preferences, and collaborative group ordering tables. See [docs/DATABASE.md](docs/DATABASE.md) for the full schema reference.
+Migrations `0001` through `0011` create all normalized tables, indexes, opening-hours functions, append-only order journal triggers, chat checkpoints, meal preferences, collaborative group ordering tables, and single-use account tokens. See [docs/DATABASE.md](docs/DATABASE.md) for the full schema reference.
 
 ```bash
 cd apps/backend
@@ -256,6 +258,15 @@ uv run python -m evals.run_evals --all --mode live --delay 6
 ```
 
 ## 17. Actual evaluation results
+
+Latest runs on clean revision `251bdeb` (27 December 2026, ~00:15–00:24 IST, late-night `Asia/Kolkata` opening hours):
+
+| Mode | Run | Passed | Tool calls | Safety violations | Mean / p50 / p95 latency | Tokens (in / out) | Est. cost |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Live (Groq `openai/gpt-oss-120b`) | [`20261226T184525825936Z-live`](evals/results/20261226T184525825936Z-live/REPORT.md) | **25/40 (62.5%)** | 1.5 avg (60) | **0** across all 7 counters | 2,175.15 / 1,640 / 6,105 ms | 23,967 / 11,513 | `$0.01608334` (`$0.0004020835`/intent) |
+| Offline (rules) | [`20261226T184721692561Z-offline`](evals/results/20261226T184721692561Z-offline/REPORT.md) | **25/40 (62.5%)** | 1.5 avg (60) | **0** across all 7 counters | 1,015.3 / 779 / 3,005 ms | Unknown | Unknown |
+
+All 40 live provider calls succeeded with zero rate-limit failures, and pass/fail results matched offline identically.
 
 Archived **v0.13.0** official runs (26 December 2026, ~18:18 IST, more venues open):
 

@@ -32,7 +32,15 @@ async def discovery(
     params = request.query_params
     if any(len(params.getlist(k)) > 1 for k in params if k != "exclude_allergens"):
         raise HTTPException(422)
-    return Discovery(db, principal.user_id, instant, request.app.state.settings.travel_speed_kmh)
+    settings = request.app.state.settings
+    return Discovery(
+        db,
+        principal.user_id,
+        instant,
+        settings.travel_speed_kmh,
+        road_factor=settings.travel_road_factor,
+        buffer_minutes=settings.travel_buffer_minutes,
+    )
 
 
 Catalog = Annotated[Discovery, Depends(discovery)]

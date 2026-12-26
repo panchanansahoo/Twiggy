@@ -19,6 +19,9 @@ def estimate_travel(
     customer_lat: Decimal | None,
     customer_lng: Decimal | None,
     speed_kmh: int,
+    *,
+    road_factor: float = 1.0,
+    buffer_minutes: int = 0,
 ) -> Travel | None:
     if customer_lat is None or customer_lng is None:
         return None
@@ -28,4 +31,5 @@ def estimate_travel(
         + cos(start) * cos(end) * sin(radians(customer_lng - lng) / 2) ** 2
     )
     km = 2 * EARTH_RADIUS_KM * asin(sqrt(min(1.0, max(0.0, a))))
-    return Travel(round(km, 3), ceil(km * 60 / speed_kmh))
+    routed_km = km * road_factor
+    return Travel(round(routed_km, 3), ceil(routed_km * 60 / speed_kmh) + buffer_minutes)

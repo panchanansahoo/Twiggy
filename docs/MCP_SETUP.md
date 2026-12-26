@@ -63,6 +63,27 @@ try {
 
 For the interactive Inspector, run `npx --yes @modelcontextprotocol/inspector@2.20.0 --server-url http://127.0.0.1:8000/mcp --transport http` (use `npx.cmd` on Windows). Open the local URL it provides. Issue a fresh [evaluation token](API.md#evaluation-contract), set a custom header named `Authorization` with value `Bearer <token>` and connect. Use **Tools** to list tools and call `view_cart` with `{}`. Clear the header and log out afterward. Use one token throughout a journey. Calling the evaluation endpoint again creates a different owner.
 
+## Cursor and Claude Desktop configuration
+
+> **Verification scope:** Automated protocol checks use the official Python MCP SDK `1.30.0` (locally and against Render) and MCP Inspector CLI `2.20.0` (locally). Cursor, Claude Desktop, and GUI Inspector have not been interactively exercised in this workspace.
+
+For a Streamable HTTP client such as Cursor (`~/.cursor/mcp.json` or project `.cursor/mcp.json`), use a disposable evaluation token and remove it after the session:
+
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "url": "https://twiggy-genie-api-eqlf.onrender.com/mcp",
+      "headers": {
+        "Authorization": "Bearer <token>"
+      }
+    }
+  }
+}
+```
+
+For stdio-only hosts (such as older Claude Desktop builds without native remote Streamable HTTP bearer config), bridge through a trusted local remote-MCP wrapper configured with the same URL and header, keeping checkout confirmation decisions outside model context.
+
 ## Discovery
 
 Both reads accept optional `query`, `city`, `cuisine`, `diet`, `veg`, `max_price`, `min_rating`, `max_eta_minutes`, `spice_level`, `exclude_allergens`, `open_now`, `limit` and `offset`. Use JSON booleans, integer spice 0–5, inclusive rupee price, rating 0–5 and an array of allergen names. Profile restrictions still apply. See [ranking and ETA](DISCOVERY.md).

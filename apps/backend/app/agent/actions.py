@@ -153,7 +153,6 @@ async def milder_options(m: Memory, source: str, tools: Executor) -> list[Choice
         limits.append(m.budget * 100)
     other_cost = cart.total_paise - line.line_total_paise
     existing = {item.dish_id for item in cart.items}
-    m.active_constraints.max_spice = original.spice_level - 1
     choices = rank(
         m,
         [

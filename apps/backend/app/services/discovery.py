@@ -35,9 +35,24 @@ from app.services.delivery import estimate_travel
 from app.services.search_terms import matches
 
 
-def venue_view(venue: Venue, user: Customer, speed: int) -> RestaurantView:
+def venue_view(
+    venue: Venue,
+    user: Customer,
+    speed: int,
+    *,
+    road_factor: float = 1.0,
+    buffer_minutes: int = 0,
+) -> RestaurantView:
     r = venue.restaurant
-    travel = estimate_travel(r.lat, r.lng, user.lat, user.lng, speed)
+    travel = estimate_travel(
+        r.lat,
+        r.lng,
+        user.lat,
+        user.lng,
+        speed,
+        road_factor=road_factor,
+        buffer_minutes=buffer_minutes,
+    )
     return RestaurantView(
         id=r.source_id,
         name=r.name,
@@ -195,6 +210,8 @@ class Discovery:
     owner: UUID
     instant: datetime
     speed: int
+    road_factor: float = 1.0
+    buffer_minutes: int = 0
 
     async def _load(
         self, restaurant_id: str | None = None, dish_id: str | None = None
@@ -221,7 +238,13 @@ class Discovery:
         *,
         menu: bool,
     ) -> RestaurantMatch:
-        view = venue_view(venue, user, self.speed)
+        view = venue_view(
+            venue,
+            user,
+            self.speed,
+            road_factor=self.road_factor,
+            buffer_minutes=self.buffer_minutes,
+        )
         matches: list[DishView] = []
         reason = venue_rejection(venue, filters, menu)
         if reason:
@@ -273,19 +296,37 @@ class Discovery:
             view: RestaurantView = result
         else:
             rejected["CITY_MISMATCH"] += 1
-            view = venue_view(venues[0], user, self.speed)
+            view = venue_view(
+                venues[0],
+                user,
+                self.speed,
+                road_factor=self.road_factor,
+                buffer_minutes=self.buffer_minutes,
+            )
             dishes = []
         page = page_info(len(dishes), f, rejected)
         return MenuPage(**page.model_dump(), restaurant=view, dishes=dishes[window(f, offset)])
 
     async def restaurant(self, restaurant_id: str) -> RestaurantView:
         user, venues = await self._load(restaurant_id)
-        return venue_view(venues[0], user, self.speed)
+        return venue_view(
+            venues[0],
+            user,
+            self.speed,
+            road_factor=self.road_factor,
+            buffer_minutes=self.buffer_minutes,
+        )
 
     async def dish(self, dish_id: str) -> DishView:
         user, venues = await self._load(dish_id=dish_id)
         venue = venues[0]
-        view = venue_view(venue, user, self.speed)
+        view = venue_view(
+            venue,
+            user,
+            self.speed,
+            road_factor=self.road_factor,
+            buffer_minutes=self.buffer_minutes,
+        )
         item = venue.items[0]
         if rejection(item, view, user, SearchFilters(), True):
             raise HTTPException(404)

@@ -100,6 +100,26 @@ class Refresh(Input):
     refresh_token: SecretStr = Field(max_length=4096)
 
 
+class EmailVerifyConfirm(Input):
+    token: SecretStr = Field(min_length=16, max_length=256)
+
+
+class PasswordResetRequest(Input):
+    email: Email
+
+
+class PasswordResetConfirm(Input):
+    token: SecretStr = Field(min_length=16, max_length=256)
+    new_password: SecretStr = Field(min_length=12, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def nonempty_new_password(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value().strip():
+            raise ValueError("empty password")
+        return value
+
+
 class ProfilePatch(Location):
     name: Name | None = None
     email: Email | None = None

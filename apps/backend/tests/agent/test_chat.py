@@ -240,6 +240,22 @@ async def test_milder_swap_ambiguous_and_stale(http: httpx.AsyncClient) -> None:
     assert (await http.get("/api/cart", headers=c.headers)).json() == changed.json()
 
 
+async def test_milder_swap_no_match_preserves_spice_constraint(http: httpx.AsyncClient) -> None:
+    c = Chat(http, await token(http))
+    added = await c.ask("add D0001")
+    assert added["kind"] == "cart"
+    options = await c.ask("swap the dosa for something milder")
+    assert options["kind"] == "clarification"
+    mildest = min(options["data"]["dishes"], key=lambda d: d["spice_level"])
+    await c.ask(mildest["dish_id"])
+    no_match = await c.ask(f"swap {mildest['dish_id']} for something milder")
+    assert no_match["kind"] == "clarification"
+    # Subsequent search must still be able to return dishes at or above the prior spice level.
+    search = await c.ask("show dosa from R001")
+    assert search["kind"] == "options"
+    assert any(d["spice_level"] >= mildest["spice_level"] for d in search["data"]["dishes"])
+
+
 async def test_constraints_and_denials(http: httpx.AsyncClient) -> None:
     c = Chat(http, await token(http))
     assert (await c.ask("add D0002"))["errors"] == ["DIET_VIOLATION"]

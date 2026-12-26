@@ -34,6 +34,10 @@ def test_travel_distance_rounds_minutes_up() -> None:
     assert fast is not None and fast.minutes == 167
     tiny = estimate_travel(zero, zero, zero, Decimal("0.0000001"), 20)
     assert tiny is not None and tiny.minutes == 1
+    routed = estimate_travel(zero, zero, one, zero, 20, road_factor=1.3, buffer_minutes=5)
+    assert routed is not None
+    assert routed.distance_km == 144.554
+    assert routed.minutes == 439
     assert estimate_travel(zero, zero, None, None, 20) is None
 
 

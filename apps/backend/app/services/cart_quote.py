@@ -83,7 +83,13 @@ async def quote(
             issues.insert(0, Code.RESTAURANT_CLOSED)
         else:
             travel = estimate_travel(
-                venue.lat, venue.lng, user.lat, user.lng, config.travel_speed_kmh
+                venue.lat,
+                venue.lng,
+                user.lat,
+                user.lng,
+                config.travel_speed_kmh,
+                road_factor=config.travel_road_factor,
+                buffer_minutes=config.travel_buffer_minutes,
             )
             if travel is not None:
                 eta = max(row.prep_minutes for row in views) + travel.minutes

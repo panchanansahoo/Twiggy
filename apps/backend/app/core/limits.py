@@ -22,7 +22,14 @@ async def limit_requests(request: Request, call_next: RequestResponseEndpoint) -
     db: Database = request.app.state.database
     category = "api"
     limit = settings.api_limit_per_minute
-    if path in ("/api/auth/login", "/api/auth/signup", "/api/auth/refresh"):
+    if path in (
+        "/api/auth/login",
+        "/api/auth/signup",
+        "/api/auth/refresh",
+        "/api/auth/verify-email/confirm",
+        "/api/auth/password-reset/request",
+        "/api/auth/password-reset/confirm",
+    ):
         category = path
         limit = settings.auth_limit_per_minute
     elif path == "/api/eval/token":

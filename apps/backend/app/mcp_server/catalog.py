@@ -75,7 +75,12 @@ def _dish(item: DishView) -> Dish:
 
 def _catalog(service: CartService) -> Discovery:
     return Discovery(
-        service.db, service.owner.user_id, service.clock(), service.config.travel_speed_kmh
+        service.db,
+        service.owner.user_id,
+        service.clock(),
+        service.config.travel_speed_kmh,
+        road_factor=service.config.travel_road_factor,
+        buffer_minutes=service.config.travel_buffer_minutes,
     )
 
 

@@ -11,10 +11,13 @@ from app.schemas.identity import (
     AddressCreate,
     AddressPatch,
     AddressView,
+    EmailVerifyConfirm,
     EvalProfile,
     EvalToken,
     Identity,
     Login,
+    PasswordResetConfirm,
+    PasswordResetRequest,
     Profile,
     ProfilePatch,
     Refresh,
@@ -22,7 +25,7 @@ from app.schemas.identity import (
     Tokens,
 )
 from app.schemas.preferences import Meal, PreferencePatch, Preferences
-from app.services import addresses, auth, preferences, profiles
+from app.services import account_tokens, addresses, auth, preferences, profiles
 
 public = APIRouter(prefix="/api", tags=["Authentication"])
 private = APIRouter(prefix="/api", dependencies=protected, tags=["Account"])
@@ -73,6 +76,32 @@ async def login(data: Login, request: Request, db: Session) -> Tokens:
 async def refresh(data: Refresh, request: Request, db: Session) -> Tokens:
     """Rotate a refresh token once. Replaying an old token revokes this login."""
     return await auth.rotate(db, request.app.state.settings, data.refresh_token.get_secret_value())
+
+
+@private.post("/auth/verify-email/request", status_code=202)
+async def request_verify_email(principal: Authenticated, request: Request, db: Session) -> None:
+    """Issue a single-use verification token via EMAIL_WEBHOOK_URL."""
+    await account_tokens.request_email_verification(db, request.app.state.settings, principal)
+
+
+@public.post("/auth/verify-email/confirm", status_code=204)
+async def confirm_verify_email(data: EmailVerifyConfirm, db: Session) -> None:
+    """Consume a single-use email verification token."""
+    await account_tokens.confirm_email_verification(db, data.token.get_secret_value())
+
+
+@public.post("/auth/password-reset/request", status_code=202)
+async def request_password_reset(data: PasswordResetRequest, request: Request, db: Session) -> None:
+    """Send a reset token via EMAIL_WEBHOOK_URL without revealing account existence."""
+    await account_tokens.request_password_reset(db, request.app.state.settings, data.email)
+
+
+@public.post("/auth/password-reset/confirm", status_code=204)
+async def confirm_password_reset(data: PasswordResetConfirm, request: Request, db: Session) -> None:
+    """Consume a reset token, update the password, and revoke active sessions."""
+    await account_tokens.confirm_password_reset(
+        db, request.app.state.passwords, data.token.get_secret_value(), data.new_password
+    )
 
 
 @private.post("/auth/logout", status_code=204)

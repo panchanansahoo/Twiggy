@@ -22,7 +22,17 @@ class JsonFormatter(logging.Formatter):
             "event": record.getMessage(),
             "request_id": request_id.get(),
         }
-        for key in ("method", "route", "status", "duration_ms", "error_type"):
+        for key in (
+            "method",
+            "route",
+            "status",
+            "duration_ms",
+            "error_type",
+            "rate_windows",
+            "auth_sessions",
+            "eval_users",
+            "account_tokens",
+        ):
             if hasattr(record, key):
                 data[key] = getattr(record, key)
         return json.dumps(data, separators=(",", ":"))

@@ -147,10 +147,14 @@ def merge(memory: Memory, evidence: Evidence | str) -> None:
     elif spice:
         c.unresolved.discard("spice")
     if re.search(r"\b(?:less spicy|milder|less heat)\b", s):
-        ref = next((d for d in memory.candidate_dishes if d.dish_id == memory.selected_dish), None)
-        level = ref.spice_level if ref else memory.preferred_spice_level
-        c.max_spice = (level if level is not None else 3) - 1
-        memory.preferred_spice_level = None
+        # Milder swaps scope the cap to the replaced cart item inside milder_options().
+        if memory.detected_intent != "replace":
+            ref = next(
+                (d for d in memory.candidate_dishes if d.dish_id == memory.selected_dish), None
+            )
+            level = ref.spice_level if ref else memory.preferred_spice_level
+            c.max_spice = (level if level is not None else 3) - 1
+            memory.preferred_spice_level = None
     elif spice or re.search(r"\b(?:spicy|mild|hot)\b", s):
         c.max_spice = None
         memory.preferred_spice_level = (

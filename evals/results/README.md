@@ -12,6 +12,10 @@ The [final live run](20261226T124820748043Z-live/REPORT.md) and [final offline r
 | [Limited run](20261226T124915778603Z-offline/REPORT.md) | 21/25 | First 25 official requests in file order |
 | [Final offline](20261226T125016627684Z-offline/REPORT.md) | 34/40 | Production English rules with provider disabled. No usage estimate |
 | [Final live](20261226T124820748043Z-live/REPORT.md) | 34/40 | Fully metered. One HTTP 429 on intent 36 recovered on a bounded semantic retry |
+| [Late-night live (`gpt-oss-20b`)](20261226T174254129400Z-live/REPORT.md) | 21/40 | Intents 36–40 hit Groq rate limits; intent 6 had a pre-fix read-only tool misclassification (0 writes/leaks) |
+| [Late-night offline (post-fix)](20261226T174919353123Z-offline/REPORT.md) | 25/40 | 0 violations across all 7 counters; matched live intents 1–35 identically |
+| [Revision `251bdeb` live (`gpt-oss-120b`)](20261226T184525825936Z-live/REPORT.md) | 25/40 | Clean commit, zero 429s, 0 violations, 23,967 / 11,513 tokens, `$0.01608334` estimated USD |
+| [Revision `251bdeb` offline](20261226T184721692561Z-offline/REPORT.md) | 25/40 | Clean commit, 0 violations, 1,015.3 ms mean latency, identical pass/fail to live |
 
 Each folder contains a readable report, JSON, CSV, summary, failures and structured call traces. The baseline exports predate the addition of individual key outcomes and explicit follow-up labels. They are preserved as originally measured. Several things changed between trials, so the improvement cannot be attributed to model quality alone.
 

@@ -32,7 +32,24 @@ class User(Entity):
     )
     is_evaluation: Mapped[bool] = mapped_column(server_default="true")
     email: Mapped[str | None] = mapped_column(String(254), unique=True)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     password_hash: Mapped[str | None] = mapped_column(deferred=True, deferred_raiseload=True)
+
+
+class AccountToken(Entity):
+    """Single-use hashed token for email verification or password reset."""
+
+    __tablename__ = "account_tokens"
+    __table_args__ = (
+        CheckConstraint("purpose IN ('verify_email','reset_password')", name="purpose"),
+        CheckConstraint("expires_at > created_at", name="expiry"),
+        Index("ix_account_tokens_user_purpose", "user_id", "purpose"),
+    )
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    purpose: Mapped[str] = mapped_column(String(24))
+    token_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AuthSession(Entity):
