@@ -400,6 +400,8 @@ function Workspace({ user }: { user: Profile }) {
             }}
           >
             <textarea
+              id="genie-message"
+              name="message"
               aria-label="Message Genie"
               placeholder="Ask Genie…"
               rows={1}

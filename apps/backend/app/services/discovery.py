@@ -234,7 +234,13 @@ class Discovery:
                 else:
                     matches.append(dish_view(item, view))
         rank_dishes(matches, filters.sort)
-        return RestaurantMatch(**view.model_dump(), matching_dishes=matches)
+        etas = [d.eta_minutes for d in matches if d.eta_minutes is not None]
+        return RestaurantMatch(
+            **view.model_dump(),
+            matching_dishes=matches,
+            min_price_paise=min((d.price_paise for d in matches), default=None),
+            min_eta_minutes=min(etas) if etas else None,
+        )
 
     async def restaurants(self, f: SearchFilters, *, offset: int | None = None) -> RestaurantPage:
         user, venues = await self._load()
@@ -251,7 +257,10 @@ class Discovery:
                     results.append(result)
         rank_restaurants(results, f.sort)
         page = page_info(len(results), f, rejected)
-        return RestaurantPage(**page.model_dump(), restaurants=results[window(f, offset)])
+        sliced = results[window(f, offset)]
+        if f.summary:
+            sliced = [r.model_copy(update={"matching_dishes": []}) for r in sliced]
+        return RestaurantPage(**page.model_dump(), restaurants=sliced)
 
     async def menu(
         self, restaurant_id: str, f: SearchFilters, *, offset: int | None = None

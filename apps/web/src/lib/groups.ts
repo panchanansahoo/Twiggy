@@ -243,10 +243,28 @@ export const placeGroup = (
     challenge_id?: string;
     approved_total_paise?: number;
   },
+  idempotencyKey?: string,
 ) =>
-  send(`groups/${id}/place`, "POST", body).then(
-    (r) => r.json() as Promise<PlaceResult>,
-  );
+  fetch(`/api/groups/${id}/place`, {
+    method: "POST",
+    cache: "no-store",
+    signal: AbortSignal.timeout(16000),
+    headers: {
+      "X-Twiggy": "web",
+      "Content-Type": "application/json",
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+    },
+    body: JSON.stringify(body),
+  }).then(async (r) => {
+    if (!r.ok) {
+      const data = await r.json().catch(() => null);
+      if (r.status === 401)
+        window.dispatchEvent(new Event("twiggy-expired"));
+      const { Problem } = await import("./shop");
+      throw new Problem(data?.error?.code ?? "NETWORK");
+    }
+    return r.json() as Promise<PlaceResult>;
+  });
 
 export async function subscribeGroup(
   id: string,

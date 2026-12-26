@@ -59,6 +59,10 @@ class SearchFilters(BaseModel):
     max_spice_level: Spice | None = None
     availability: bool | None = Field(None, description="Catalog availability flag")
     open_now: bool | None = Field(None, description="Availability and current local hours")
+    summary: bool = Field(
+        False,
+        description="Omit matching_dishes array on browse listings while keeping min price/ETA",
+    )
     sort: Sort = "recommended"
     page: int = Field(1, ge=1, le=1000000)
     page_size: int = Field(20, ge=1, le=50)
@@ -140,6 +144,8 @@ class RestaurantView(BaseModel):
 
 class RestaurantMatch(RestaurantView):
     matching_dishes: list[DishView]
+    min_price_paise: int | None = None
+    min_eta_minutes: int | None = None
 
 
 ReasonCode = Literal[

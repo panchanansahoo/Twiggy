@@ -128,3 +128,22 @@ class GroupCartItem(Entity):
     restaurant_id: Mapped[UUID] = mapped_column(ForeignKey("restaurants.id"))
     dish_id: Mapped[UUID] = mapped_column(index=True)
     quantity: Mapped[int]
+
+
+class GroupCheckoutRequest(Entity):
+    """Owner-scoped retry ledger for group checkout. No raw keys or secrets stored."""
+
+    __tablename__ = "group_checkout_requests"
+    __table_args__ = (
+        UniqueConstraint("group_id", "user_id", "key_digest"),
+        CheckConstraint("outcome IN ('challenge','placed','declined')", name="outcome"),
+        CheckConstraint("(outcome = 'placed') = (order_id IS NOT NULL)", name="order"),
+    )
+    group_id: Mapped[UUID] = mapped_column(
+        ForeignKey("group_orders.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    key_digest: Mapped[str] = mapped_column(String(64))
+    request_digest: Mapped[str] = mapped_column(String(64))
+    outcome: Mapped[str] = mapped_column(String(16))
+    order_id: Mapped[UUID | None] = mapped_column(ForeignKey("orders.id"))

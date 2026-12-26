@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, type FormEvent } from "react";
+import { useEffect, useState, useRef, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -64,6 +64,8 @@ function Hero() {
         >
           <Spark size={26} />
           <input
+            id="hero-ask-genie"
+            name="prompt"
             aria-label="Ask Genie"
             value={query}
             onChange={(e) => set(e.target.value)}
@@ -170,6 +172,12 @@ function Restaurant({
   const [userKey, setKey] = useState("");
   const key = "twiggy:favourite:" + profile?.id + ":" + r.id;
   const [dish] = r.matching_dishes;
+  const eta = r.min_eta_minutes ?? dish?.eta_minutes ?? null;
+  const minPrice =
+    r.min_price_paise ??
+    (r.matching_dishes.length
+      ? Math.min(...r.matching_dishes.map((d) => d.price_paise))
+      : null);
   return (
     <article
       className="venue"
@@ -187,8 +195,8 @@ function Restaurant({
             <Clock3 size={14} />
             {!r.is_open
               ? "Closed"
-              : dish?.eta_minutes != null
-                ? dish.eta_minutes + " min"
+              : eta != null
+                ? eta + " min"
                 : "Open now"}
           </span>
         </div>
@@ -202,9 +210,7 @@ function Restaurant({
           </div>
           <p>
             {r.cuisine}
-            {dish &&
-              " · From " +
-                money(Math.min(...r.matching_dishes.map((d) => d.price_paise)))}
+            {minPrice !== null && " · From " + money(minPrice)}
           </p>
         </div>
       </Link>
@@ -233,11 +239,19 @@ const empty = {
   max_eta: "",
   min_rating: "",
 };
-export function Discovery({ home = false }: { home?: boolean }) {
+export function Discovery({
+  home = false,
+  initialQuery = "",
+  initialCuisine = "",
+}: {
+  home?: boolean;
+  initialQuery?: string;
+  initialCuisine?: string;
+}) {
   const { profile, pending, error } = useShop();
-  const [term, setTerm] = useState("");
-  const [word, setWord] = useState("");
-  const [cuisine, choose] = useState("");
+  const [term, setTerm] = useState(initialQuery);
+  const [word, setWord] = useState(initialQuery);
+  const [cuisine, choose] = useState(initialCuisine);
   const [sort, order] = useState("recommended");
   const [filters, apply] = useState(empty);
   const [page, setPage] = useState(1);
@@ -245,12 +259,24 @@ export function Discovery({ home = false }: { home?: boolean }) {
   const [saved, showSaved] = useState(false);
   const [, refreshSaved] = useState(0);
   const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (home) return;
+    const params = new URLSearchParams(window.location.search);
+    if (term) params.set("query", term);
+    else params.delete("query");
+    if (cuisine) params.set("cuisine", cuisine);
+    else params.delete("cuisine");
+    const next = params.toString();
+    const url = window.location.pathname + (next ? "?" + next : "");
+    window.history.replaceState(null, "", url);
+  }, [home, term, cuisine]);
   const qs = new URLSearchParams({
     query: term,
     cuisine,
     sort,
     page: String(page),
     page_size: saved ? "50" : home ? "8" : "12",
+    summary: "true",
   });
   if (!term) qs.delete("query");
   if (!cuisine) qs.delete("cuisine");
@@ -302,6 +328,8 @@ export function Discovery({ home = false }: { home?: boolean }) {
         <form onSubmit={submit} className="search">
           <Search size={20} />
           <input
+            id="explore-search"
+            name="query"
             placeholder="Search dishes, restaurants or cuisines"
             aria-label="Search restaurants and dishes"
             value={word}

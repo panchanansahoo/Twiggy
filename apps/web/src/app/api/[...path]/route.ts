@@ -58,7 +58,29 @@ async function handle(req: NextRequest, context: Context) {
       const credentials = await upstream.json();
       const access = guest ? credentials.token : credentials.access_token;
       if (typeof access !== "string") return fail(502);
-      const res = NextResponse.json({ ok: true }, { headers });
+      let payload: Record<string, unknown> = { ok: true };
+      if (guest) {
+        try {
+          const profileRes = await fetch(
+            (process.env.TWIGGY_INTERNAL_URL || apiBase) + "/api/profile",
+            {
+              headers: {
+                Authorization: "Bearer " + access,
+                "Content-Type": "application/json",
+              },
+              cache: "no-store",
+              redirect: "error",
+              signal: req.signal,
+            },
+          );
+          if (profileRes.ok) {
+            payload = { ok: true, profile: await profileRes.json() };
+          }
+        } catch {
+          /* Caller falls back to /api/session if profile fetch fails. */
+        }
+      }
+      const res = NextResponse.json(payload, { headers });
       res.cookies.set(cookie, access, {
         path: "/api",
         httpOnly: true,

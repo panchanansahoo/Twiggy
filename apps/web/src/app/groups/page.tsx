@@ -126,6 +126,8 @@ export default function GroupsPage() {
           <label className="block space-y-1">
             <span className="text-sm font-semibold">Group name</span>
             <input
+              id="group-title"
+              name="title"
               className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
               placeholder="Friday team lunch"
               maxLength={120}
@@ -139,6 +141,8 @@ export default function GroupsPage() {
                 Shared diet (optional)
               </span>
               <select
+                id="group-shared-diet"
+                name="shared_diet"
                 className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
                 value={sharedDiet}
                 onChange={(e) => setSharedDiet(e.target.value)}
@@ -156,6 +160,8 @@ export default function GroupsPage() {
                 Combined budget ₹ (optional)
               </span>
               <input
+                id="group-budget"
+                name="order_budget"
                 type="number"
                 min={0}
                 step={1}
@@ -205,6 +211,8 @@ export default function GroupsPage() {
               Invitation link or token
             </span>
             <input
+              id="group-invite-input"
+              name="invite_token"
               className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
               placeholder="https://.../groups/join?token=..."
               value={inviteInput}

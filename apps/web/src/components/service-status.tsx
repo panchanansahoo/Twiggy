@@ -54,7 +54,7 @@ export function ServiceStatus() {
 
   const online = data?.api.status === "online" && data.database.status === "online";
   const headline = !data ? "Checking services" :
-    online ? "All systems operational" :
+    online ? "API & database operational" :
     data.api.status !== "online" ? "API unreachable" :
     data.database.status === "unknown" ? "Readiness unknown" : "Database unavailable";
 
@@ -101,7 +101,7 @@ export function ServiceStatus() {
           <Service name="PostgreSQL" endpoint="/ready" icon={Database} result={data?.database} />
         </ul>
         <p className="mt-4 flex items-center gap-2 text-xs font-medium text-muted-foreground">
-          <Clock3 aria-hidden className="size-3.5" /> Checks automatically every 30 seconds
+          <Clock3 aria-hidden className="size-3.5" /> Checks API &amp; database probes automatically every 30 seconds (MCP tool calls and chat LLM status are checked separately).
         </p>
       </section>
     </>

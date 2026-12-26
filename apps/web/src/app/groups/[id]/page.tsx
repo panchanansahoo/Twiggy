@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -38,8 +38,10 @@ import {
   selectGroupRestaurant,
   subscribeGroup,
   unlockGroup,
+  updateGroup,
   updateGroupItem,
 } from "@/lib/groups";
+import { allergens } from "@/lib/shop";
 
 type VenueSearch = { restaurants: (Venue & { matching_dishes?: Dish[] })[] };
 type MenuResponse = { restaurant: Venue; dishes: Dish[] };
@@ -67,6 +69,17 @@ export default function GroupDetailPage({
   } | null>(null);
   const [confirmAmount, setConfirmAmount] = useState("");
   const [dishQuery, setDishQuery] = useState("");
+  const [editingRules, setEditingRules] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editDiet, setEditDiet] = useState("");
+  const [editAllergens, setEditAllergens] = useState<string[]>([]);
+  const [editBudget, setEditBudget] = useState("");
+  const attemptKeys = useRef<{ stage1: string; stage2: string }>({
+    stage1: "",
+    stage2: "",
+  });
+  const displayName = (name: string) =>
+    name === "Evaluation user" ? "Guest diner" : name;
 
   useEffect(() => {
     if (!profile) return;
@@ -203,6 +216,10 @@ export default function GroupDetailPage({
     setBusy(true);
     setIssue("");
     setChallenge(null);
+    attemptKeys.current = {
+      stage1: crypto.randomUUID(),
+      stage2: crypto.randomUUID(),
+    };
     try {
       setPreview(await previewGroup(id, group!.version));
     } catch (err) {
@@ -212,21 +229,66 @@ export default function GroupDetailPage({
     }
   }
 
+  function openRuleEditor() {
+    if (!group) return;
+    setEditTitle(group.title);
+    setEditDiet(group.shared_safety.shared_diet ?? "");
+    setEditAllergens(group.shared_safety.shared_allergens);
+    setEditBudget(
+      group.order_budget_paise !== null
+        ? String(Math.round(group.order_budget_paise / 100))
+        : "",
+    );
+    setEditingRules(true);
+  }
+
+  async function saveRules(e: React.FormEvent) {
+    e.preventDefault();
+    if (!group) return;
+    const trimmed = editBudget.trim();
+    const parsedBudget = trimmed ? Number(trimmed) : null;
+    if (
+      parsedBudget !== null &&
+      (!Number.isInteger(parsedBudget) || parsedBudget < 0)
+    ) {
+      setIssue("Enter a whole-rupee group budget.");
+      return;
+    }
+    await act(async () => {
+      const updated = await updateGroup(id, {
+        title: editTitle.trim() || group.title,
+        shared_diet: editDiet || null,
+        shared_allergens: editAllergens,
+        order_budget: parsedBudget,
+        expected_version: group.version,
+      });
+      setEditingRules(false);
+      return updated;
+    });
+  }
+
   async function submitDecision(action: "approve" | "decline") {
     if (!preview) return;
     setBusy(true);
     setIssue("");
+    const idempotencyKey = challenge
+      ? attemptKeys.current.stage2
+      : attemptKeys.current.stage1;
     try {
-      const res = await placeGroup(id, {
-        confirmation_id: preview.confirmation_id,
-        action,
-        ...(challenge
-          ? {
-              challenge_id: challenge.challenge_id,
-              approved_total_paise: challenge.total_paise,
-            }
-          : {}),
-      });
+      const res = await placeGroup(
+        id,
+        {
+          confirmation_id: preview.confirmation_id,
+          action,
+          ...(challenge
+            ? {
+                challenge_id: challenge.challenge_id,
+                approved_total_paise: challenge.total_paise,
+              }
+            : {}),
+        },
+        idempotencyKey || undefined,
+      );
       if (res.status === "additional_confirmation_required") {
         setChallenge({
           challenge_id: res.challenge_id,
@@ -326,28 +388,128 @@ export default function GroupDetailPage({
       {issue && <Notice>{issue}</Notice>}
 
       <section
-        className="block-card flex items-start gap-3"
+        className="block-card space-y-3"
         aria-label="Safety status"
       >
-        {group.shared_safety.verified_for_all_members ? (
-          <ShieldCheck size={22} className="shrink-0 text-[#1b7a43]" />
-        ) : (
-          <ShieldAlert size={22} className="shrink-0 text-[#b45309]" />
-        )}
-        <div className="space-y-1 text-sm">
-          <p className="font-semibold">{group.shared_safety.note}</p>
-          <p className="muted">
-            {group.shared_safety.shared_diet
-              ? `Shared diet: ${diets[group.shared_safety.shared_diet] ?? group.shared_safety.shared_diet}. `
-              : ""}
-            {group.shared_safety.shared_allergens.length
-              ? `Shared exclusions: ${group.shared_safety.shared_allergens.map((a) => a.replaceAll("_", " ")).join(", ")}. `
-              : ""}
-            {group.order_budget_paise !== null
-              ? `Combined budget cap: ${money(group.order_budget_paise)}.`
-              : ""}
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            {group.shared_safety.verified_for_all_members ? (
+              <ShieldCheck size={22} className="shrink-0 text-[#1b7a43]" />
+            ) : (
+              <ShieldAlert size={22} className="shrink-0 text-[#b45309]" />
+            )}
+            <div className="space-y-1 text-sm">
+              <p className="font-semibold">{group.shared_safety.note}</p>
+              <p className="muted">
+                {group.shared_safety.shared_diet
+                  ? `Shared diet: ${diets[group.shared_safety.shared_diet] ?? group.shared_safety.shared_diet}. `
+                  : ""}
+                {group.shared_safety.shared_allergens.length
+                  ? `Shared exclusions: ${group.shared_safety.shared_allergens.map((a) => a.replaceAll("_", " ")).join(", ")}. `
+                  : ""}
+                {group.order_budget_paise !== null
+                  ? `Combined budget cap: ${money(group.order_budget_paise)}.`
+                  : ""}
+              </p>
+            </div>
+          </div>
+          {isHost && isOpen && !editingRules && (
+            <Button
+              variant="outline"
+              className="min-h-8 px-3 text-xs"
+              disabled={busy}
+              onClick={openRuleEditor}
+            >
+              Edit rules
+            </Button>
+          )}
         </div>
+        {isHost && isOpen && editingRules && (
+          <form onSubmit={saveRules} className="space-y-3 border-t border-[#ece9e4] pt-3 text-sm">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold">Group name</span>
+                <input
+                  id="edit-group-title"
+                  name="title"
+                  className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-1.5"
+                  maxLength={120}
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold">Shared diet</span>
+                <select
+                  id="edit-group-diet"
+                  name="shared_diet"
+                  className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-1.5"
+                  value={editDiet}
+                  onChange={(e) => setEditDiet(e.target.value)}
+                >
+                  <option value="">Each member’s own diet</option>
+                  {Object.entries(diets).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold">Combined budget ₹</span>
+                <input
+                  id="edit-group-budget"
+                  name="order_budget"
+                  type="number"
+                  min={0}
+                  step={1}
+                  inputMode="numeric"
+                  className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-1.5"
+                  placeholder="Optional"
+                  value={editBudget}
+                  onChange={(e) => setEditBudget(e.target.value)}
+                />
+              </label>
+            </div>
+            <fieldset className="space-y-1">
+              <legend className="text-xs font-semibold">Shared allergen exclusions</legend>
+              <div className="flex flex-wrap gap-2">
+                {allergens.map((tag) => (
+                  <label
+                    key={tag}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#dfdcd6] px-2.5 py-0.5 text-xs"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={editAllergens.includes(tag)}
+                      onChange={() =>
+                        setEditAllergens((cur) =>
+                          cur.includes(tag)
+                            ? cur.filter((item) => item !== tag)
+                            : [...cur, tag],
+                        )
+                      }
+                    />
+                    {tag.replaceAll("_", " ")}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" className="min-h-8 px-3 text-xs" disabled={busy}>
+                Save rules
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-8 px-3 text-xs"
+                onClick={() => setEditingRules(false)}
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+        )}
       </section>
 
       {group.status === "ordered" && group.placed_order_id && (
@@ -396,6 +558,8 @@ export default function GroupDetailPage({
                 )}
                 <div className="flex flex-wrap items-center gap-2">
                   <select
+                    id="group-restaurant-select"
+                    name="restaurant_id"
                     aria-label="Choose restaurant"
                     className="rounded-xl border border-[#dfdcd6] bg-white px-3 py-2 text-sm"
                     value={group.restaurant?.id ?? ""}
@@ -450,7 +614,7 @@ export default function GroupDetailPage({
                       <div className="flex flex-wrap items-center gap-2">
                         <strong>{item.name}</strong>
                         <span className="rounded-full bg-[#fff1e9] px-2 py-0.5 text-xs font-bold text-[#a1330b]">
-                          {item.is_mine ? "You" : item.owner_name}
+                          {item.is_mine ? "You" : displayName(item.owner_name)}
                         </span>
                       </div>
                       <p className="muted text-xs">
@@ -542,6 +706,8 @@ export default function GroupDetailPage({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold">Add your items</h2>
                 <input
+                  id="group-menu-search"
+                  name="dish_name"
                   className="rounded-xl border border-[#dfdcd6] bg-white px-3 py-1.5 text-sm"
                   placeholder="Search menu…"
                   value={dishQuery}
@@ -609,7 +775,7 @@ export default function GroupDetailPage({
                 >
                   <div className="min-w-0">
                     <strong>
-                      {m.display_name}
+                      {displayName(m.display_name)}
                       {m.is_me ? " (You)" : ""}
                     </strong>
                     <span className="muted ml-1 text-xs uppercase">
@@ -679,6 +845,8 @@ export default function GroupDetailPage({
                 <label className="text-xs font-semibold">
                   Expires in
                   <select
+                    id="group-invite-expiry"
+                    name="expires_in"
                     className="ml-2 rounded-lg border border-[#dfdcd6] bg-white px-2 py-1"
                     value={inviteMinutes}
                     onChange={(e) => setInviteMinutes(Number(e.target.value))}
@@ -760,6 +928,8 @@ export default function GroupDetailPage({
                     synthetic order.
                   </Notice>
                   <input
+                    id="group-confirm-total"
+                    name="approved_total"
                     aria-label="Confirm exact total in rupees"
                     className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
                     placeholder={rupees(challenge.total_paise, false)}

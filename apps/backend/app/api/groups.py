@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
 
 from app.api.dependencies import Authenticated, Session, protected
+from app.api.orders import Key
 from app.core.config import Settings
 from app.events.groups import stream as group_stream
 from app.schemas.groups import (
@@ -189,7 +190,12 @@ async def preview(
 
 @router.post("/{group_id}/place")
 async def place(
-    group_id: UUID, data: GroupPlacement, request: Request, user: Authenticated, db: Session
+    group_id: UUID,
+    data: GroupPlacement,
+    request: Request,
+    user: Authenticated,
+    db: Session,
+    key: Key,
 ) -> PlaceResult:
     return await groups.place_group_order(
         db,
@@ -200,6 +206,7 @@ async def place(
         data.action,
         data.challenge_id.get_secret_value() if data.challenge_id else None,
         data.approved_total_paise,
+        key,
     )
 
 

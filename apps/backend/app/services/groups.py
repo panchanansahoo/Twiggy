@@ -1,5 +1,6 @@
 """Transactional collaborative group ordering sharing existing policies and orders."""
 
+import base64
 import hmac
 import json
 import secrets
@@ -23,7 +24,13 @@ from app.guardrails.errors import Code, Denied
 from app.guardrails.policies import food_policy
 from app.models.catalog import Allergen, City, Dish, DishAllergen, Restaurant
 from app.models.commerce import Cart, CartItem, CheckoutConfirmation, Order, OrderItem
-from app.models.group import GroupCartItem, GroupInvite, GroupMember, GroupOrder
+from app.models.group import (
+    GroupCartItem,
+    GroupCheckoutRequest,
+    GroupInvite,
+    GroupMember,
+    GroupOrder,
+)
 from app.models.identity import Address, UserProfile
 from app.repositories.discovery import Customer, Item, read_customer
 from app.schemas.cart import CartRestaurant
@@ -1101,6 +1108,51 @@ async def preview_group(
     )
 
 
+def _group_request_digest(
+    confirmation_id: str,
+    action: Literal["approve", "decline"],
+    challenge_id: str | None,
+    approved_total_paise: int | None,
+) -> str:
+    return digest(
+        json.dumps(["group_place", action, confirmation_id, challenge_id, approved_total_paise])
+    )
+
+
+def _derive_group_challenge(
+    config: Settings, group_id: UUID, user_id: UUID, nonce: UUID, key: str
+) -> str:
+    secret = config.jwt_secret.get_secret_value().encode()
+    derived = hmac.digest(secret, b"twiggy-group-checkout/v1", "sha256")
+    context = f"challenge:{group_id}:{user_id}:{nonce}:{key}".encode()
+    return base64.urlsafe_b64encode(hmac.digest(derived, context, "sha256")).rstrip(b"=").decode()
+
+
+def _record_group_request(
+    db: AsyncSession,
+    *,
+    nonce: UUID,
+    group_id: UUID,
+    user_id: UUID,
+    key: str | None,
+    request_digest: str,
+    outcome: Literal["challenge", "placed", "declined"],
+    order_id: UUID | None = None,
+) -> None:
+    if key is not None:
+        db.add(
+            GroupCheckoutRequest(
+                id=nonce,
+                group_id=group_id,
+                user_id=user_id,
+                key_digest=digest(key),
+                request_digest=request_digest,
+                outcome=outcome,
+                order_id=order_id,
+            )
+        )
+
+
 async def place_group_order(
     db: AsyncSession,
     config: Settings,
@@ -1110,10 +1162,70 @@ async def place_group_order(
     action: Literal["approve", "decline"],
     challenge_id: str | None = None,
     approved_total_paise: int | None = None,
+    idempotency_key: str | None = None,
 ) -> PlaceResult:
     try:
         group, me, members = await _load_locked(db, group_id, principal.user_id)
         _require_host(me)
+        req_digest = _group_request_digest(
+            confirmation_id, action, challenge_id, approved_total_paise
+        )
+        req_nonce = uuid4()
+        if idempotency_key is not None:
+            previous = await db.scalar(
+                select(GroupCheckoutRequest).where(
+                    GroupCheckoutRequest.group_id == group.id,
+                    GroupCheckoutRequest.user_id == principal.user_id,
+                    GroupCheckoutRequest.key_digest == digest(idempotency_key),
+                )
+            )
+            if previous is not None:
+                if not hmac.compare_digest(previous.request_digest, req_digest):
+                    raise Denied(Code.IDEMPOTENCY_CONFLICT)
+                if previous.outcome == "declined":
+                    return Declined()
+                if previous.outcome == "placed" and previous.order_id is not None:
+                    order = await db.scalar(
+                        select(Order).where(
+                            Order.id == previous.order_id,
+                            Order.user_id == principal.user_id,
+                        )
+                    )
+                    if order is None:
+                        raise Denied(Code.NOT_FOUND)
+                    raw_eta = (group.confirmation_snapshot or {}).get("eta_minutes")
+                    eta_minutes = int(raw_eta) if isinstance(raw_eta, (int, float)) else 0
+                    return Receipt(
+                        order_id=order.id,
+                        placed_at=order.created_at,
+                        total=rupees(order.total_paise),
+                        total_paise=order.total_paise,
+                        estimated_delivery_time=order.created_at + timedelta(minutes=eta_minutes),
+                    )
+                if previous.outcome == "challenge":
+                    now = _utc_now()
+                    if (
+                        group.status != "locked"
+                        or not group.challenge_digest
+                        or not group.challenge_expires_at
+                    ):
+                        raise Denied(Code.CONFIRMATION_STALE)
+                    if now >= group.challenge_expires_at:
+                        _invalidate_confirmation(group)
+                        await db.commit()
+                        raise Denied(Code.CHALLENGE_EXPIRED)
+                    derived = _derive_group_challenge(
+                        config, group.id, principal.user_id, previous.id, idempotency_key
+                    )
+                    if not hmac.compare_digest(group.challenge_digest, digest(derived)):
+                        raise Denied(Code.INVALID_CHALLENGE)
+                    raw_total = (group.confirmation_snapshot or {}).get("total_paise")
+                    total_paise = int(raw_total) if isinstance(raw_total, int) else 0
+                    return Challenge(
+                        challenge_id=derived,
+                        expires_at=group.challenge_expires_at,
+                        total_paise=total_paise,
+                    )
         if group.status == "ordered":
             raise Denied(Code.CONFIRMATION_REUSED)
         if group.status == "closed":
@@ -1136,6 +1248,15 @@ async def place_group_order(
         if action == "decline":
             _invalidate_confirmation(group)
             group.version += 1
+            _record_group_request(
+                db,
+                nonce=req_nonce,
+                group_id=group.id,
+                user_id=principal.user_id,
+                key=idempotency_key,
+                request_digest=req_digest,
+                outcome="declined",
+            )
             await db.commit()
             return Declined()
 
@@ -1178,11 +1299,26 @@ async def place_group_order(
                 raise Denied(Code.INVALID_CHALLENGE)
             group.confirmed_at = now
             if needs_second:
-                raw_challenge = secrets.token_urlsafe(32)
+                raw_challenge = (
+                    _derive_group_challenge(
+                        config, group.id, principal.user_id, req_nonce, idempotency_key
+                    )
+                    if idempotency_key is not None
+                    else secrets.token_urlsafe(32)
+                )
                 group.challenge_digest = digest(raw_challenge)
                 group.challenge_expires_at = min(
                     group.confirmation_expires_at,
                     now + timedelta(seconds=config.challenge_ttl_seconds),
+                )
+                _record_group_request(
+                    db,
+                    nonce=req_nonce,
+                    group_id=group.id,
+                    user_id=principal.user_id,
+                    key=idempotency_key,
+                    request_digest=req_digest,
+                    outcome="challenge",
                 )
                 await db.commit()
                 return Challenge(
@@ -1301,6 +1437,16 @@ async def place_group_order(
         ).all()
         for inv in active_invites:
             inv.revoked_at = now
+        _record_group_request(
+            db,
+            nonce=req_nonce,
+            group_id=group.id,
+            user_id=principal.user_id,
+            key=idempotency_key,
+            request_digest=req_digest,
+            outcome="placed",
+            order_id=order.id,
+        )
         await db.commit()
         eta_minutes = view.eta_minutes or 0
         return Receipt(

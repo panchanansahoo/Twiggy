@@ -10,7 +10,7 @@ for (const width of [1280, 375]) {
     await page.goto("/status");
     expect((await backend).status()).toBe(200);
     expect((await db).status()).toBe(200);
-    await expect(page.getByRole("heading", { name: "All systems operational" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "API & database operational" })).toBeVisible();
     await expect(page.getByText("Connected", { exact: true })).toHaveCount(2);
     await expect(page.getByRole("link", { name: "API docs" })).toHaveAttribute("href", /\/docs$/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -37,5 +37,5 @@ test("distinguishes an unavailable database from an unreachable API and retries"
   await expect(page.getByText("Unknown", { exact: true })).toBeVisible();
   await page.unrouteAll();
   await retry.click();
-  await expect(page.getByRole("heading", {name: "All systems operational"})).toBeVisible();
+  await expect(page.getByRole("heading", {name: "API & database operational"})).toBeVisible();
 });

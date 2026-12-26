@@ -67,8 +67,12 @@ function Session({ children }: { children: ReactNode }) {
     sessions.current?.postMessage("changed");
   }
   const guest = async (city: string) => {
-    await api("guest", "POST", { city, diet: "nonveg", allergens: [] });
-    changeUser(await api<Profile>("session"));
+    const res = await api<{ ok: boolean; profile?: Profile }>(
+      "guest",
+      "POST",
+      { city, diet: "nonveg", allergens: [] },
+    );
+    changeUser(res.profile ?? (await api<Profile>("session")));
   };
   const browse =
     path === "/" ||
@@ -81,12 +85,16 @@ function Session({ children }: { children: ReactNode }) {
     queryKey: ["guest"],
     enabled: !!(browse && auth.data === null && !expired),
     queryFn: async () => {
-      await api("guest", "POST", {
-        city: "Bengaluru",
-        diet: "nonveg",
-        allergens: [],
-      });
-      const p = await api<Profile>("session");
+      const res = await api<{ ok: boolean; profile?: Profile }>(
+        "guest",
+        "POST",
+        {
+          city: "Bengaluru",
+          diet: "nonveg",
+          allergens: [],
+        },
+      );
+      const p = res.profile ?? (await api<Profile>("session"));
       db.setQueryData(["profile"], p);
       return true;
     },

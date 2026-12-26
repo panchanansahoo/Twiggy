@@ -281,3 +281,17 @@ async def test_invalid_city_filters_and_empty_results(client: AsyncClient) -> No
     assert reasons(await get(client, city="Mumbai")) == {"CITY_MISMATCH"}
     assert reasons(await get(client, cuisine="nonexistent")) == {"NO_RESTAURANT_MATCH"}
     assert reasons(await get(client, dish_name="nonexistent")) == {"NO_DISH_MATCH"}
+
+
+async def test_summary_mode_omits_dishes_and_keeps_min_metrics(client: AsyncClient) -> None:
+    await login(client)
+    full = await get(client, ROOT, page_size=5)
+    summary = await get(client, ROOT, page_size=5, summary=True)
+    assert full["total"] == summary["total"]
+    for left, right in zip(full["restaurants"], summary["restaurants"], strict=True):
+        assert left["id"] == right["id"]
+        assert left["matching_dishes"]
+        assert right["matching_dishes"] == []
+        assert right["min_price_paise"] == min(d["price_paise"] for d in left["matching_dishes"])
+        etas = [d["eta_minutes"] for d in left["matching_dishes"] if d["eta_minutes"] is not None]
+        assert right["min_eta_minutes"] == (min(etas) if etas else None)

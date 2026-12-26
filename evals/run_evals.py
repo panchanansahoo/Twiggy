@@ -84,7 +84,7 @@ def main():
         "delivery_fee_paise": config.delivery_fee_paise,
         "clock": "real Asia/Kolkata opening hours",
         "live_delay_seconds": args.delay if live else None,
-        "version": "0.15.0",
+        "version": "1.0.0",
     }
     rows, traces = asyncio.run(run(selected, catalog, config, live, rates, args.delay))
     summary = save(folder, rows, traces, metadata)

@@ -32,3 +32,53 @@ test("group proxy route enforces auth and blocks unknown paths", async ({
   expect((await request.get("/api/groups", { headers })).status()).toBe(401);
   expect((await request.get("/api/groups/not-a-uuid", { headers })).status()).toBe(404);
 });
+
+test("two isolated users sync via SSE on join and edit rules works", async ({
+  browser,
+}) => {
+  const hostContext = await browser.newContext();
+  const participantContext = await browser.newContext();
+  const hostPage = await hostContext.newPage();
+  const participantPage = await participantContext.newPage();
+
+  try {
+    await hostPage.goto("/groups");
+    await expect(hostPage.getByRole("heading", { name: /Group orders/i })).toBeVisible({
+      timeout: 30000,
+    });
+    await hostPage.getByLabel("Group name").fill("Multi Context Lunch");
+    await hostPage.getByRole("button", { name: "Create group cart" }).click();
+    await expect(hostPage).toHaveURL(/\/groups\/[0-9a-f-]{36}$/);
+
+    // Edit rules panel updates title via PATCH /api/groups/{id}
+    await hostPage.getByRole("button", { name: "Edit rules" }).click();
+    await hostPage.locator("#edit-group-title").fill("Edited Team Lunch");
+    await hostPage.getByRole("button", { name: "Save rules" }).click();
+    await expect(hostPage.getByRole("heading", { name: /Edited Team Lunch/i })).toBeVisible();
+
+    // Host issues invite link
+    await hostPage.getByRole("button", { name: "Create link" }).click();
+    const link = await hostPage.locator("p.font-mono").textContent();
+    expect(link).toContain("/groups/join?token=");
+
+    // Second isolated browser joins via invite link
+    await participantPage.goto(link!);
+    await expect(participantPage.getByRole("heading", { name: /Join group order/i })).toBeVisible();
+    await participantPage.getByRole("button", { name: /Accept invitation/i }).click();
+    await expect(participantPage).toHaveURL(/\/groups\/[0-9a-f-]{36}$/);
+    await expect(participantPage.getByRole("heading", { name: /Edited Team Lunch/i })).toBeVisible();
+
+    // Participant cannot see host-only controls
+    await expect(participantPage.getByRole("button", { name: "Lock cart" })).toHaveCount(0);
+    await expect(participantPage.getByRole("button", { name: "Close group" })).toHaveCount(0);
+    await expect(participantPage.getByText("Invite participants")).toHaveCount(0);
+
+    // Host sees participant appear via live SSE without manual reload
+    await expect(hostPage.getByText("participant", { exact: true }).first()).toBeVisible({
+      timeout: 15000,
+    });
+  } finally {
+    await hostContext.close();
+    await participantContext.close();
+  }
+});

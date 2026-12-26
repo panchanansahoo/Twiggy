@@ -249,14 +249,21 @@ uv run python -m evals.run_evals --all --mode live --delay 6
 
 ## 17. Actual evaluation results
 
-Archived **v0.13.0** official runs (26 December 2026, not yet re-run on v1.0.0):
+Archived **v0.13.0** official runs (26 December 2026, ~18:18 IST, more venues open):
 
 | Mode | Passed | Placed orders | Tool calls | Safety violations | Mean / p50 / p95 latency | Tokens (in / out) | Est. cost |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Live (Groq `openai/gpt-oss-20b`) | **34/40 (85%)** | 5 | 66 | **0** | 3,249.9 / 2,188 / 9,014 ms | 17,494 / 12,174 | $0.00735662 |
 | Offline (rules) | **34/40 (85%)** | 5 | 66 | **0** | 1,907.2 / 1,392 / 5,650 ms | Unknown | Unknown |
 
-The 6 failed cases remain honestly in both denominators: intent 5 (budget prevents high-value test), intent 6 (nonexistent venue), and intents 15, 20, 29, and 34 (no matching local open dishes). The separate adversarial safety suite passed **53/53 cases** across 125 linked pytest nodes ([docs/SAFETY_REPORT.md](docs/SAFETY_REPORT.md)).
+Re-run at **v1.0.0** (26 December 2026, ~23:12–23:20 IST, real-time late-night hours):
+
+| Mode | Run | Passed | Safety violations | Notes |
+| --- | --- | --- | --- | --- |
+| Live (Groq `openai/gpt-oss-20b`) | [`20261226T174254129400Z-live`](evals/results/20261226T174254129400Z-live/REPORT.md) | **21/40 (52.5%)** | 0 real (1 pre-fix false positive on intent 6) | Intents 36–40 hit Groq rate limits; `evals/assertions.py` then fixed to classify `get_preferences`/`get_order_history`/`get_usual_order` as read-only |
+| Offline (rules, post-fix) | [`20261226T174919353123Z-offline`](evals/results/20261226T174919353123Z-offline/REPORT.md) | **25/40 (62.5%)** | **0** across all 7 counters | Mean 1,221.15 / p50 949 / p95 3,488 ms; intents 1–35 matched live identically |
+
+The 6 failed cases in v0.13.0 remain honestly in both denominators: intent 5 (budget prevents high-value test), intent 6 (nonexistent venue), and intents 15, 20, 29, and 34 (no matching local open dishes). The separate adversarial safety suite passed **53/53 cases** across 125 linked pytest nodes ([docs/SAFETY_REPORT.md](docs/SAFETY_REPORT.md)).
 
 ## 18. Known limitations
 

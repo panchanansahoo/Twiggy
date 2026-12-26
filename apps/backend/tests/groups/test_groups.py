@@ -451,3 +451,100 @@ async def test_group_sse_live_sync(group_api: FastAPI) -> None:
             assert seen[0]["items"] == []
             assert len(seen[1]["items"]) == 1
             assert seen[1]["version"] > seen[0]["version"]
+
+
+async def test_group_checkout_idempotency_recovers_receipt_and_challenge(
+    client: AsyncClient,
+) -> None:
+    host = await _token(client, diet="nonveg", allergens=[], budget=20000)
+    created = await client.post("/api/groups", headers=host, json={"title": "Retry Lunch"})
+    assert created.status_code == 201
+    gid = created.json()["group_id"]
+    assert (
+        await client.put(
+            f"/api/groups/{gid}/restaurant", headers=host, json={"restaurant_id": "R001"}
+        )
+    ).status_code == 200
+    # Add 1 item (<= 2000) and test decline retry.
+    assert (
+        await client.post(
+            f"/api/groups/{gid}/items", headers=host, json={"dish_id": "D0001", "quantity": 1}
+        )
+    ).status_code == 200
+    assert (await client.post(f"/api/groups/{gid}/lock", headers=host)).status_code == 200
+    preview = (await client.post(f"/api/groups/{gid}/preview", headers=host)).json()
+    decline_res = await client.post(
+        f"/api/groups/{gid}/place",
+        headers={**host, "Idempotency-Key": "grp-decline-1"},
+        json={"confirmation_id": preview["confirmation_id"], "action": "decline"},
+    )
+    assert decline_res.status_code == 200
+    assert decline_res.json()["status"] == "declined"
+    decline_retry = await client.post(
+        f"/api/groups/{gid}/place",
+        headers={**host, "Idempotency-Key": "grp-decline-1"},
+        json={"confirmation_id": preview["confirmation_id"], "action": "decline"},
+    )
+    assert decline_retry.status_code == 200
+    assert decline_retry.json()["status"] == "declined"
+
+    # High-value (> 2000): stage-1 retry recovers challenge; stage-2 retry recovers receipt.
+    assert (await client.post(f"/api/groups/{gid}/unlock", headers=host)).status_code == 200
+    assert (
+        await client.post(
+            f"/api/groups/{gid}/items",
+            headers=host,
+            json={"dish_id": "D0001", "quantity": 15},
+        )
+    ).status_code == 200
+    assert (await client.post(f"/api/groups/{gid}/lock", headers=host)).status_code == 200
+    hv_preview = (await client.post(f"/api/groups/{gid}/preview", headers=host)).json()
+    assert hv_preview["total_paise"] > 200_000
+    stage1_a = await client.post(
+        f"/api/groups/{gid}/place",
+        headers={**host, "Idempotency-Key": "grp-hv-s1"},
+        json={"confirmation_id": hv_preview["confirmation_id"], "action": "approve"},
+    )
+    assert stage1_a.status_code == 200
+    assert stage1_a.json()["status"] == "additional_confirmation_required"
+    stage1_b = await client.post(
+        f"/api/groups/{gid}/place",
+        headers={**host, "Idempotency-Key": "grp-hv-s1"},
+        json={"confirmation_id": hv_preview["confirmation_id"], "action": "approve"},
+    )
+    assert stage1_b.status_code == 200
+    assert stage1_b.json()["challenge_id"] == stage1_a.json()["challenge_id"]
+
+    # Mismatched body with reused key -> 409 IDEMPOTENCY_CONFLICT.
+    conflict = await client.post(
+        f"/api/groups/{gid}/place",
+        headers={**host, "Idempotency-Key": "grp-hv-s1"},
+        json={"confirmation_id": hv_preview["confirmation_id"], "action": "decline"},
+    )
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "IDEMPOTENCY_CONFLICT"
+
+    stage2_a = await client.post(
+        f"/api/groups/{gid}/place",
+        headers={**host, "Idempotency-Key": "grp-hv-s2"},
+        json={
+            "confirmation_id": hv_preview["confirmation_id"],
+            "action": "approve",
+            "challenge_id": stage1_a.json()["challenge_id"],
+            "approved_total_paise": stage1_a.json()["total_paise"],
+        },
+    )
+    assert stage2_a.status_code == 200
+    assert stage2_a.json()["status"] == "placed"
+    stage2_b = await client.post(
+        f"/api/groups/{gid}/place",
+        headers={**host, "Idempotency-Key": "grp-hv-s2"},
+        json={
+            "confirmation_id": hv_preview["confirmation_id"],
+            "action": "approve",
+            "challenge_id": stage1_a.json()["challenge_id"],
+            "approved_total_paise": stage1_a.json()["total_paise"],
+        },
+    )
+    assert stage2_b.status_code == 200
+    assert stage2_b.json()["order_id"] == stage2_a.json()["order_id"]

@@ -70,11 +70,14 @@ async def correlate(request: Request, call_next: RequestResponseEndpoint) -> Res
             response.headers["Content-Security-Policy"] = (
                 "default-src 'none'; frame-ancestors 'none'"
             )
+        route = getattr(request.scope.get("route"), "path", None)
+        if route is None and request.url.path == "/mcp":
+            route = "/mcp"
         logger.info(
             "request.completed",
             extra={
                 "method": request.method,
-                "route": getattr(request.scope.get("route"), "path", "unmatched"),
+                "route": route or "unmatched",
                 "status": response.status_code,
                 "duration_ms": round((perf_counter() - start) * 1000, 2),
             },

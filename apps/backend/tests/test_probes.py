@@ -144,3 +144,14 @@ def test_protocol_diagnostics_redacted(log_stream: StringIO) -> None:
     record = json.loads(log_stream.getvalue())
     assert record["event"] == "mcp.diagnostic"
     assert "secret" not in log_stream.getvalue()
+
+
+@pytest.mark.integration
+async def test_mcp_route_logged_explicitly(capsys: pytest.CaptureFixture[str]) -> None:
+    app = create_app(Settings())
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://127.0.0.1") as c:
+            response = await c.post("/mcp")
+            assert response.status_code == 401
+    entries = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
+    assert any(e.get("route") == "/mcp" and e.get("status") == 401 for e in entries)

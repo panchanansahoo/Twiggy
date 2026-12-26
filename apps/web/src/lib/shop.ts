@@ -90,6 +90,8 @@ export type Venue = {
   price_band: number;
   is_open: boolean;
   matching_dishes: Dish[];
+  min_price_paise?: number | null;
+  min_eta_minutes?: number | null;
   distance_km?: number;
 };
 export type Cart = {
