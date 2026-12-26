@@ -16,7 +16,7 @@ Set the following in the ignored root `.env`. Configure one provider key. Do not
 | --- | --- |
 | `GENIE_PROVIDER` | `groq` by default, or `gemini` |
 | `GROQ_API_KEY` or `GEMINI_API_KEY` | Server-only credential for the selected provider |
-| `GENIE_MODEL` | Optional model ID. The defaults are `llama-3.3-70b-versatile` and `gemini-helium` respectively. Choose a tool-capable model available to your account |
+| `GENIE_MODEL` | Optional model ID. The defaults are `openai/gpt-oss-120b` and `gemini-helium` respectively. Confirm tool support and available quota for the configured account |
 | `GENIE_TOOL_LIMIT` | Maximum MCP attempts per user turn including retries, default 6, range 1–12 |
 | `GENIE_TIMEOUT_SECONDS` | Timeout for a model call or single MCP attempt, default 8, range 0.1–20 seconds |
 | `GENIE_MCP_PORT` | Native backend port, default 8000. Compose always uses its internal port 8000 |

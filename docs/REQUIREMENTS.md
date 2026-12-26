@@ -144,7 +144,7 @@ The streaming request is scoped to one turn. Delivery changes continue on the ow
 | ID | Contract and decision | Evidence |
 | --- | --- | --- |
 | GA01 | G01 and C04. LangGraph routes all Commerce access through the authenticated SDK. The provider can only propose semantic fields | [Graph](../apps/backend/app/agent/graph.py), [provider](../apps/backend/app/agent/provider.py), V13–V15 |
-| GA02 | Protected chat, owner-scoped history, durable constraints and selections, reference resolution and one-question clarifications | [Conversation tests](../apps/backend/tests/agent/test_chat.py), V03–V09 and V15 |
+| GA02 | Protected chat, owner-scoped history, durable constraints and selections, reference resolution and one-question clarifications, including a milder swap with explicit selection | [Conversation tests](../apps/backend/tests/agent/test_chat.py), [browser swaps](../apps/web/live/commerce.spec.ts), V03–V09 and V15 |
 | GA03 | Fresh complete preview, strict decisions bound to public prompt IDs, two stages above ₹2,000, no automatic placement retries | [Checkout policy](GENIE.md#decisions-and-recovery), V10–V11 |
 | GA04 | Limits, timeouts, read retries, failures, instrumentation and separately opt-in inference | [Safety tests](../apps/backend/tests/agent/test_safety.py), [live check](../apps/backend/tests/agent/test_live.py), V14–V15 |
 

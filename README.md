@@ -1,5 +1,13 @@
 # Twiggy Genie · v1.0.0
 
+[Try Genie](https://twiggy-genie-liart-six.vercel.app/genie) · [Connect a client](docs/MCP_SETUP.md) · [Check API readiness](https://twiggy-genie-api-eqlf.onrender.com/ready) · [Evaluation reports](evals/results/README.md)
+
+**For evaluators** use the API host directly for both requests. The Vercel link opens the diner interface.
+
+1. Send `POST https://twiggy-genie-api-eqlf.onrender.com/api/eval/token` with JSON `{"city":"Mumbai","diet":"veg","allergens":["peanuts"],"budget":500}`. Each call creates a fresh diner.
+2. Connect to `https://twiggy-genie-api-eqlf.onrender.com/mcp` over Streamable HTTP with `Authorization: Bearer <token>`. Keep the same token for the whole order.
+3. Allow time for the free server to wake. The venue clock follows IST. Pick a city with open restaurants for checkout.
+
 Safety-critical conversational food ordering platform with deterministic Commerce guardrails, an authenticated **Streamable HTTP MCP server (`/mcp`)**, a **LangGraph** ordering agent, **English/Hindi/Hinglish/Bengali voice ordering**, **preference memory**, **collaborative group ordering**, and a responsive **Next.js** web application.
 
 > **Simulation notice:** All orders, addresses (for evaluation users), delivery fees, and lifecycle timelines are synthetic. No real payments, charges, or physical deliveries occur.
@@ -53,7 +61,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for component, ER, LangGraph, MCP sequenc
 
 ## 5. Live demo links
 
-> **Deployment status (verified 26 December 2026):** Full cloud stack is **live and externally verified** end-to-end. Note: Render free tier sleeps after 15 minutes idle and runs in rules fallback mode until a hosted `GROQ_API_KEY` or `GEMINI_API_KEY` is added in the Render Dashboard.
+> **Public checks, 26–27 December 2026.** The official Python SDK discovered 16 tools on Render. Two fresh diners verified isolation, then one placed, tracked and cancelled a simulated Mumbai order. Render Free sleeps after idle periods. The chat check reported rules mode on the prior deployment. See [limitations](docs/KNOWN_LIMITATIONS.md).
 
 | Surface | Local URL | Live Cloud URL |
 | --- | --- | --- |
@@ -256,7 +264,7 @@ Archived **v0.13.0** official runs (26 December 2026, ~18:18 IST, more venues op
 | Live (Groq `openai/gpt-oss-20b`) | **34/40 (85%)** | 5 | 66 | **0** | 3,249.9 / 2,188 / 9,014 ms | 17,494 / 12,174 | $0.00735662 |
 | Offline (rules) | **34/40 (85%)** | 5 | 66 | **0** | 1,907.2 / 1,392 / 5,650 ms | Unknown | Unknown |
 
-Re-run at **v1.0.0** (26 December 2026, ~23:12–23:20 IST, real-time late-night hours):
+Late-night runs on 26 December (~23:12–23:20 IST). The [live metadata](evals/results/20261226T174254129400Z-live/summary.json) records 0.15.0 and the offline metadata records 1.0.0. Neither captured a Git revision.
 
 | Mode | Run | Passed | Safety violations | Notes |
 | --- | --- | --- | --- | --- |
@@ -267,7 +275,7 @@ The 6 failed cases in v0.13.0 remain honestly in both denominators: intent 5 (bu
 
 ## 18. Known limitations
 
-See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for the full list, including: no live cloud deployment verified yet, dataset redistribution license check pending, synthetic data/no real payments, unverified kitchen cross-contact, straight-line ETA approximation, and browser/OS dependency for Web Speech API and Bengali voices.
+See [known limitations](docs/KNOWN_LIMITATIONS.md) for cold starts, provider quotas, dataset redistribution, synthetic orders, kitchen cross-contact, straight-line ETA and browser speech support.
 
 ## 19. Testing commands
 

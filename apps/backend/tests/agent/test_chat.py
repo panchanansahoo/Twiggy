@@ -200,6 +200,46 @@ async def test_refinements_and_edits(http: httpx.AsyncClient) -> None:
     assert not (await c.ask("clear cart"))["data"]["items"]
 
 
+async def test_milder_swap_waits_and_keeps_quantity(http: httpx.AsyncClient) -> None:
+    c = Chat(http, await token(http))
+    cart = await c.ask("add 2 D0001 under ₹700 without peanuts")
+    assert cart["kind"] == "cart"
+    options = await c.ask("Swap the dosa for something less spicy")
+    assert options["kind"] == "clarification" and options["message"].count("?") == 1
+    assert options["data"]["replacement_for"] == "D0001"
+    choices = options["data"]["dishes"]
+    assert choices and all(
+        d["restaurant_id"] == "R001"
+        and d["spice_level"] < 4
+        and "peanut" not in d["allergens"]
+        and d["price_paise"] * 2 < 70000
+        for d in choices
+    )
+    assert (await http.get("/api/cart", headers=c.headers)).json()["items"] == cart["data"]["items"]
+    result = await c.ask("the first one")
+    assert result["kind"] == "cart"
+    (line,) = result["data"]["items"]
+    assert line["quantity"] == 2 and line["dish_id"] == choices[0]["dish_id"]
+    assert (await c.ask("checkout"))["kind"] == "preview"
+    assert (await http.get("/api/orders", headers=c.headers)).json()["total"] == 0
+
+
+async def test_milder_swap_ambiguous_and_stale(http: httpx.AsyncClient) -> None:
+    c = Chat(http, await token(http))
+    await c.ask("add D0001")
+    await c.ask("add D0012")
+    ask = await c.ask("swap the dosa for something milder")
+    assert ask["kind"] == "clarification" and ask["message"].count("?") == 1
+    assert "D0001" in ask["message"] and "D0012" in ask["message"]
+    options = await c.ask("D0001")
+    assert options["data"]["replacement_for"] == "D0001"
+    changed = await http.post("/api/cart/items", headers=c.headers, json={"dish_id": "D0005"})
+    assert changed.status_code == 200
+    result = await c.ask(options["data"]["dishes"][0]["dish_id"])
+    assert "CART_VERSION_CONFLICT" in result["errors"]
+    assert (await http.get("/api/cart", headers=c.headers)).json() == changed.json()
+
+
 async def test_constraints_and_denials(http: httpx.AsyncClient) -> None:
     c = Chat(http, await token(http))
     assert (await c.ask("add D0002"))["errors"] == ["DIET_VIOLATION"]

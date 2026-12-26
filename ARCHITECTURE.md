@@ -221,3 +221,12 @@ stateDiagram-v2
 | 072–075 | v0.15.0 | Multilingual pre-parser, Web Speech push-to-talk, voice approval rejection, fail-closed amounts |
 | 076–079 | v0.16.0 | Dedicated group tables, SHA-256 invite digests, deterministic locking, live group SSE sync |
 | 080–083 | v1.0.0 | Multi-stage `Dockerfile.prod`, managed `POSTGRES_URL` + pooling + TLS, standalone `app.workers`, sanitized HTTPS error hook |
+| 084–085 | Submission rehearsal | Milder replacement through MCP and direct connections to the public API |
+
+### 084. Resolve a milder replacement in two steps
+
+A descriptive swap can identify several cart lines and several alternatives. Ask which line first if needed. Read the menu through authenticated MCP and offer eligible milder dishes that fit the current quantity and remaining budget. A selection authorizes only a version-checked replacement. Commerce revalidates the write and retains checkout authority.
+
+### 085. Keep the public API origin explicit
+
+External clients request tokens and connect to Streamable HTTP directly on Render. The web application uses its narrow cookie proxy on Vercel. A direct connection avoids sending MCP bearer credentials through the web host. This requires publishing both addresses and allowing for free-instance startup time.

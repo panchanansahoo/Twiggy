@@ -8,6 +8,24 @@ from evals.pricing import price
 from evals.runner import project
 
 
+def test_revision_records_changes_without_paths(monkeypatch):
+    import subprocess
+
+    from evals.run_evals import revision
+
+    def git(args, **kwargs):
+        return "a" * 40 if args[1] == "rev-parse" else " M apps/backend/example.py"
+
+    monkeypatch.setattr(subprocess, "check_output", git)
+    assert revision() == {"commit": "a" * 40, "dirty": True}
+
+    def unavailable(*args, **kwargs):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(subprocess, "check_output", unavailable)
+    assert revision() == {"commit": None, "dirty": None}
+
+
 def test_unchanged():
     cases, _ = load()
     assert cases == json.loads((ROOT / "twiggy_genie_v1/intents.json").read_text("utf8"))

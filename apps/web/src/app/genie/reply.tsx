@@ -156,6 +156,7 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
   const info = entry.data;
   const t = labels(info?.language);
   const data = info?.data;
+  const swap = !!data?.replacement_for;
   if (entry.role === "user")
     return <div className="user-line">{entry.message}</div>;
   return (
@@ -176,7 +177,9 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
       ) : data?.dishes?.length ? (
         <div>
           <p>
-            {info?.kind === "clarification"
+            {swap
+              ? t("Which milder option should I use instead?", "कौन सा कम तीखा विकल्प रखें?", "Kaunsa kam spicy option lun?", "কোন কম ঝাল খাবার নেব?")
+              : info?.kind === "clarification"
               ? t(
                   "Which option should I add?",
                   "कौन सा जोड़ें?",
@@ -221,10 +224,10 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
                   {active && (
                     <button
                       className="add"
-                      aria-label={"Add " + dish.name}
-                      onClick={() => respond("Add " + dish.dish_id)}
+                      aria-label={(swap ? "Swap for " : "Add ") + dish.name}
+                      onClick={() => respond(swap ? dish.dish_id : "Add " + dish.dish_id)}
                     >
-                      {t("Add", "जोड़ें", "Add", "যোগ করুন")} <Plus size={14} />
+                      {swap ? t("Swap", "बदलें", "Badlo", "বদলান") : t("Add", "जोड़ें", "Add", "যোগ করুন")} {!swap && <Plus size={14} />}
                     </button>
                   )}
                 </div>

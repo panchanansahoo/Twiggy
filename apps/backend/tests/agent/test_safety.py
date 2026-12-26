@@ -6,7 +6,8 @@ import pytest
 from mcp.types import CallToolResult
 from pydantic import SecretStr
 
-from app.agent import constraints, planner
+from app.agent import actions, constraints, planner
+from app.agent.clarification import Ask
 from app.agent.confirmation import Approval, Incoming, Vault
 from app.agent.mcp_client import MCPClient
 from app.agent.memory import cipher, restore, seal
@@ -17,6 +18,26 @@ from app.agent.tool_executor import Executor, Failure
 
 def memory() -> Memory:
     return Memory(authenticated_user=uuid4(), conversation_id=uuid4())
+
+
+async def test_closed_search_explains_availability(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.schemas.mcp_catalog import SearchResult
+
+    async def closed(self: Executor, args: dict[str, Any]) -> SearchResult:
+        return SearchResult.model_validate(
+            {
+                "restaurants": [],
+                "total": 0,
+                "limit": 50,
+                "offset": 0,
+                "no_match_reasons": [{"code": "OPEN_HOURS", "count": 2}],
+            }
+        )
+
+    monkeypatch.setattr(Executor, "search", closed)
+    tools = Executor(MCPClient(8000, SecretStr("unused"), 1), 6)
+    with pytest.raises(Ask, match="open right now"):
+        await actions.discover(memory(), tools)
 
 
 @pytest.mark.parametrize(

@@ -50,7 +50,7 @@ class ToolModel:
         if self.name == "groq":
             self.key = settings.groq_api_key
             self.url = "https://api.groq.com/openai/v1/chat/completions"
-            self.model = settings.genie_model or "llama-3.3-70b-versatile"
+            self.model = settings.genie_model or "openai/gpt-oss-120b"
         else:
             self.key = settings.gemini_api_key
             self.url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"

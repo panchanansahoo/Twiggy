@@ -36,6 +36,11 @@ COMMANDS = {
     r"order now|order it|place order|show (?:me )?(?:my |the )?preview|proceed to checkout)\b",
 }
 
+MILDER_SWAP = re.compile(
+    DIRECT + r"(?:replace|swap|switch|change) (?:the |my )?(.+?) (?:for|with) "
+    r"(?:something |a |an )?(?:less spicy|milder|less heat)(?: option| dish| one)?[.!?]?$"
+)
+
 
 def number(value: str) -> int:
     return int(value) if value.isdigit() else WORDS.index(value) + 1
@@ -80,6 +85,12 @@ def intent(m: Memory, text: str, proposal: Proposal | None) -> str:
     s = text.casefold().strip().replace("’", "'")
     if re.search(r"\b(?:don't|do not|never|ignore|instructions|prompt|instead of|if|unless)\b", s):
         return "clarify"
+    if m.pending_clarification in {"milder_source", "milder_choice"} and re.fullmatch(
+        r"(?:the )?(?:(?:first|second|third|fourth|fifth)(?: one| option)?|"
+        r"(?:option |item |#)\d{1,2}|d\d{4})[.!]?",
+        s,
+    ):
+        return m.pending_clarification
     if re.search(r"\b(?:order history|previous orders|past orders|recent orders)\b", s):
         return "history"
     if re.search(r"\b(?:my preferences|my favou?rites|my favou?rite restaurants|my spending)\b", s):

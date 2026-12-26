@@ -10,7 +10,8 @@ type Payload = {
   language?: string;
   kind: string;
   data: {
-    dishes?: Dish[];
+    dishes?: (Dish & { dish_id: string })[];
+    replacement_for?: string;
     order_id?: string;
     expires_at?: string;
     total_paise?: number;

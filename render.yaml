@@ -1,14 +1,13 @@
 # Render Blueprint for Twiggy Genie v1.0.0 (Backend + Streamable HTTP /mcp + Order Simulator).
 # Set all sync: false secrets in the Render dashboard. Do NOT commit credentials.
-# Note: Free-tier services sleep after inactivity; use a Starter or higher persistent plan
-# for reliable background order simulation and uninterrupted MCP evaluator access.
+# Keep the blueprint on free compute. A cold start can delay clients and the scheduler.
 services:
   - type: web
     name: twiggy-genie-api
     runtime: docker
     dockerfilePath: ./apps/backend/Dockerfile.prod
     dockerContext: .
-    plan: starter
+    plan: free
     region: singapore
     healthCheckPath: /health
     autoDeploy: false

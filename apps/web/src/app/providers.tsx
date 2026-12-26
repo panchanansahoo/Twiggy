@@ -83,6 +83,9 @@ function Session({ children }: { children: ReactNode }) {
     path.startsWith("/groups/");
   const boot = useQuery({
     queryKey: ["guest"],
+    // This is a POST creating a new owner. Never repeat it on focus or reconnect.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     enabled: !!(browse && auth.data === null && !expired),
     queryFn: async () => {
       const res = await api<{ ok: boolean; profile?: Profile }>(

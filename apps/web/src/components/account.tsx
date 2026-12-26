@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiBase } from "@/lib/api";
 import {
   ArrowRight,
   Check,
@@ -548,14 +549,15 @@ export function Guide() {
       </div>
       <h1>Connect to Twiggy</h1>
       <p>
-        Use an MCP client with Streamable HTTP and custom headers. All orders
-        are simulated.
+        Connect directly to the Commerce API with a Streamable HTTP client.
+        All orders are simulated.
       </p>
       <h2>1. Get a private session</h2>
       <p>
-        Send a JSON request to <code>POST /api/eval/token</code> on the backend.
-        Each request starts a separate guest account.
+        Send the JSON profile below with <code>Content-Type: application/json</code>.
+        Each request starts a separate guest account with an empty cart.
       </p>
+      <pre aria-label="Token endpoint">POST {apiBase}/api/eval/token</pre>
       <pre>
         {JSON.stringify(
           {
@@ -570,13 +572,10 @@ export function Guide() {
       </pre>
       <h2>2. Connect your client</h2>
       <p>
-        Run MCP Inspector locally with Node 24.22.1. Use your backend address
-        for remote deployments.
+        Use this exact endpoint with no trailing slash. You can also run MCP Inspector locally.
       </p>
-      <pre>
-        npx @modelcontextprotocol/inspector@2.20.0 --server-url
-        http://127.0.0.1:8000/mcp --transport http
-      </pre>
+      <pre aria-label="MCP endpoint">{apiBase}/mcp</pre>
+      <pre>{`npx @modelcontextprotocol/inspector@2.20.0 --server-url ${apiBase}/mcp --transport http`}</pre>
       <p>
         Set the Authorization header to <code>Bearer &lt;token&gt;</code> using
         your private token. Keep credentials out of chats and URLs.

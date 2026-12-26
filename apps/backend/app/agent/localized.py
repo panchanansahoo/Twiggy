@@ -5,6 +5,11 @@ from typing import Any
 from app.agent.streaming import money
 
 _QUESTIONS = {
+    "No matching restaurant is open right now. What else should I look for?": (
+        "अभी इस पसंद का कोई रेस्तरां खुला नहीं है। और क्या ढूँढूँ?",
+        "Abhi koi matching restaurant khula nahi hai. Aur kya dikhaun?",
+        "এখন আপনার পছন্দের কোনো রেস্তোরাঁ খোলা নেই। আর কী খুঁজব?",
+    ),
     "Which dish should replace it?": (
         "इसकी जगह कौन सा व्यंजन रखें?",
         "Iski jagah kya add karun?",
@@ -82,7 +87,13 @@ def render(language: str, kind: str, message: str, data: dict[str, Any]) -> str:
             + label("मिनट", "min", "মিনিট")
             for n, d in enumerate(data["dishes"], 1)
         ]
-        if kind == "clarification":
+        if data.get("replacement_for"):
+            dishes.append(
+                label(
+                    "कौन सा कम तीखा विकल्प रखें?", "Kaunsa kam spicy option lun?", "কোন কম ঝাল খাবার নেব?"
+                )
+            )
+        elif kind == "clarification":
             dishes.append(label("कौन सा जोड़ें?", "Kaunsa add karun?", "কোনটি যোগ করব?"))
         return "\n".join(dishes)
     total = label("कुल", "Total", "মোট") + " " + money(data.get("total_paise", 0))

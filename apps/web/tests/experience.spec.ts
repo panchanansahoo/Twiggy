@@ -103,12 +103,39 @@ test("real session proxy, chat stream and history stay scoped to the guest", asy
   await expect(page.locator(".response")).toContainText("Your cart is empty.");
   await page.goto("/mcp-guide");
   await expect(page.getByText("Connect to Twiggy")).toBeVisible();
+  const mcp = await page.getByLabel("MCP endpoint").innerText();
+  expect(new URL(mcp).pathname).toBe("/mcp");
+  await expect(page.getByLabel("Token endpoint")).toHaveText(
+    "POST " + new URL(mcp).origin + "/api/eval/token",
+  );
+  await expect(page.getByText(/npx @modelcontextprotocol/)).toContainText(mcp);
   await audit(page);
   await context.clearCookies();
   await page.goto("/addresses");
   await expect(
     page.getByRole("heading", { name: "Sign in to continue" }),
   ).toBeVisible();
+});
+
+test("a slow guest connection shows progress and creates one owner", async ({ page }) => {
+  let requests = 0;
+  let resume!: () => void;
+  const gate = new Promise<void>((resolve) => { resume = resolve; });
+  await page.route("**/api/guest", async (route) => {
+    requests++;
+    await gate;
+    await route.continue();
+  });
+  await page.goto("/");
+  const progress = page.getByText(/Connecting to Twiggy/);
+  try {
+    await expect(progress).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  } finally {
+    resume();
+  }
+  await expect(progress).toBeHidden({ timeout: 25000 });
+  expect(requests).toBe(1);
 });
 
 test("signup, onboarding, address management, logout and login use the real API", async ({

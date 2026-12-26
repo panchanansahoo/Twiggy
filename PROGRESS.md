@@ -1,5 +1,13 @@
 # Project progress
 
+## Submission rehearsal · 27 December 2026 IST
+
+- Verified the public repository creation date against the 21 December cutoff. Rollback baseline is `6ebd51a`. Retained the existing Vercel and Render Free links. The [MCP guide](docs/MCP_SETUP.md) documents direct token issuance, connection and the new reproducible SDK check.
+- On the public API the eight required tools passed in Mumbai with two isolated users, including a simulated placement, tracking and cancellation. Bengaluru returned no open match at this hour. The preceding build reported rules mode on a hosted chat turn.
+- Added a two-step milder swap to GA02, preserving quantity, constraints and cart version. Added a slow sign-in notice and corrected the in-app guide. Changed the Groq default to GPT-OSS 120B after verifying tool calling on the available free account. Configured overrides still take precedence.
+- New evals record Git revision and dirty state. The older 23:12 live archive actually labels itself 0.15.0. Its original failure evidence is preserved. The 23:20 offline archive labels itself 1.0.0.
+- Initial verification included 53/53 safety scenarios, 427 passing backend tests, one HTTP timeout and one opt-in skip. The separate provider run passed four checks including a real model call. Nine evaluation framework tests passed. Web lint, types and production build passed. Follow-up checks appear below when complete.
+
 ## v1.0.0 · Production readiness and submission preparation · 26 December 2026
 
 ### Post-audit closure (`F05`–`F11`, `evals/` fix)

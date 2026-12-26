@@ -1,5 +1,5 @@
 "use client";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -106,9 +106,22 @@ export function Location() {
     </>
   );
 }
+function StartupNotice() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+  return slow ? (
+    <div role="status" className="offline">
+      Connecting to Twiggy. The first visit can take about a minute.
+    </div>
+  ) : null;
+}
+
 export function Frame({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { profile, offline, error, drawer, setDrawer, cart, reload } =
+  const { profile, pending, offline, error, drawer, setDrawer, cart, reload } =
     useShop();
   if (path === "/status") return children;
   const chat = path === "/genie";
@@ -162,6 +175,7 @@ export function Frame({ children }: { children: ReactNode }) {
           </div>
         </header>
       )}
+      {pending && !offline && !error && <StartupNotice />}
       {offline && (
         <div role="alert" className="offline">
           <WifiOff size={16} /> You’re offline. Changes need a connection.

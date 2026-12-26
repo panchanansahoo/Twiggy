@@ -336,6 +336,16 @@ async def rank(s: State, runtime: Runtime[Turn]) -> State:
 async def cart(s: State, runtime: Runtime[Turn]) -> State:
     m = s["memory"]
     t = runtime.context
+    swap = planner.MILDER_SWAP.fullmatch(t.text) if m.detected_intent == "replace" else None
+    if swap or m.detected_intent == "milder_source":
+        choices = await actions.milder_options(m, swap[1] if swap else t.text, t.tools)
+        return State(
+            memory=m,
+            kind="clarification",
+            message=streaming.options(choices) + "\nWhich milder option should I use instead?",
+            data={"dishes": [d.model_dump() for d in choices], "replacement_for": m.selected_dish},
+            route="respond",
+        )
     view = await actions.edit(m, t.text, t.tools)
     m.cart_snapshot = view
     return State(

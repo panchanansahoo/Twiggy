@@ -9,6 +9,13 @@ from app.agent.provider import ToolModel
 from app.core.config import Settings
 
 
+def test_default_groq_model_and_override(settings: Settings) -> None:
+    defaults = settings.model_copy(update={"genie_provider": "groq", "genie_model": ""})
+    assert ToolModel(defaults).model == "openai/gpt-oss-120b"
+    configured = defaults.model_copy(update={"genie_model": "openai/gpt-oss-20b"})
+    assert ToolModel(configured).model == "openai/gpt-oss-20b"
+
+
 @pytest.mark.parametrize("name", ["groq", "gemini"])
 async def test_model_wire_fixture(
     name: str, settings: Settings, monkeypatch: pytest.MonkeyPatch

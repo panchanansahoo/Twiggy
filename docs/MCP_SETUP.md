@@ -1,5 +1,21 @@
 # Connect to Twiggy Genie over MCP
 
+## Public deployment
+
+The [web application](https://twiggy-genie-liart-six.vercel.app) and the MCP server use separate origins. Start at [API readiness](https://twiggy-genie-api-eqlf.onrender.com/ready) if the free instance is waking.
+
+1. Send `POST https://twiggy-genie-api-eqlf.onrender.com/api/eval/token` with `Content-Type: application/json` and body `{"city":"Mumbai","diet":"veg","allergens":["peanuts"],"budget":500}`.
+2. Use the returned `token` as `Authorization: Bearer <token>` on every request to `https://twiggy-genie-api-eqlf.onrender.com/mcp`. Select Streamable HTTP. Reuse the token for this diner only.
+3. Inspect the cart and preview. Obtain approval before placement, and a second distinct approval above ₹2,000. Revoke the session with an authenticated `POST /api/auth/logout` on the API host.
+
+From the repository root run the [official SDK check](../scripts/verify_deployment.py) against an open city. It creates and revokes two synthetic sessions. Add `--simulate-checkout` to place, track and immediately cancel a simulated order. Add `--chat` to check the hosted chat mode.
+
+```sh
+uv run --project apps/backend --locked python scripts/verify_deployment.py https://twiggy-genie-api-eqlf.onrender.com --city Mumbai
+```
+
+## Local development
+
 Use **Streamable HTTP** at `http://127.0.0.1:8000/mcp` with one `Authorization: Bearer <token>` header on every request. There is no trailing slash, query string, API key or separate MCP process. The same token owns the same cart and orders over REST and MCP.
 
 ## Start the server

@@ -161,7 +161,10 @@ export async function send(
     method,
     cache: "no-store",
     signal:
-      signal ?? AbortSignal.timeout(path.startsWith("chat") ? 72000 : 16000),
+      signal ?? AbortSignal.timeout(
+        path === "guest" || path === "session" ? 95000 :
+          path.startsWith("chat") ? 72000 : 16000,
+      ),
     headers: {
       "X-Twiggy": "web",
       "Content-Type": "application/json",

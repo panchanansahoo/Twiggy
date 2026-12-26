@@ -28,10 +28,15 @@ def save(folder, rows, traces, metadata):
         for trace in traces:
             f.write(json.dumps(trace, ensure_ascii=False) + "\n")
     title = f"{metadata['mode']} · {metadata['model']} · {metadata['started_utc']}"
+    revision = metadata.get("revision", {})
+    commit = revision.get("commit") or "unknown"
+    changes = {True: "local changes", False: "clean", None: "unknown"}.get(revision.get("dirty"))
     report = [
         f"# Agent evaluation · {title}",
         "",
         f"**{totals['passed_cases']} of {len(rows)} passed** ({totals['task_success_rate']:.1%}).",
+        "",
+        f"Tested revision `{commit}` ({changes}).",
         "",
         "Every row starts with the original request and an isolated user. "
         "Follow-ups select the first displayed option for ordering requests and approve a "

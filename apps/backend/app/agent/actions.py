@@ -32,10 +32,12 @@ async def discover(m: Memory, tools: Executor) -> list[Choice]:
         page = await tools.search(args)
         pairs = [(r, r.matching_dishes) for r in page.restaurants]
         reasons = page.no_match_reasons
-    if not any(dishes for _, dishes in pairs) and any(
-        reason.code == "MISSING_LOCATION" for reason in reasons
-    ):
-        raise Failure("LOCATION_REQUIRED")
+    if not any(dishes for _, dishes in pairs):
+        codes = {reason.code for reason in reasons}
+        if "MISSING_LOCATION" in codes:
+            raise Failure("LOCATION_REQUIRED")
+        if "OPEN_HOURS" in codes:
+            raise Ask("No matching restaurant is open right now. What else should I look for?")
     return [
         candidate(v, d)
         for v, dishes in pairs
@@ -95,21 +97,112 @@ def target(m: Memory, text: str, action: str) -> str:
     return choose(text, [(d.dish_id, d.name) for d in m.candidate_dishes], m.selected_dish, action)
 
 
-async def edit(m: Memory, text: str, tools: Executor) -> CartView:
-    action = m.detected_intent
+async def current_cart(m: Memory, tools: Executor) -> CartView:
     previous = m.cart_snapshot
     cart = await tools.cart()
     m.cart_snapshot = cart
+    if (
+        previous
+        and m.detected_intent != "cart"
+        and (previous.cart_id != cart.cart_id or previous.version != cart.version)
+    ):
+        raise Failure("CART_VERSION_CONFLICT")
+    return cart
+
+
+async def milder_options(m: Memory, source: str, tools: Executor) -> list[Choice]:
+    """Resolve the original line first. Only offer swaps, never silently add a dish."""
+    cart = await current_cart(m, tools)
+    if not cart.items or not cart.restaurant_id:
+        raise Failure("EMPTY_CART")
+    items = [(line.dish_id, line.name) for line in cart.items]
+    try:
+        if (
+            source in {"it", "that", "this"}
+            or planner.ordinal(source)
+            or re.fullmatch(r"d\d{4}", source)
+        ):
+            selected = choose(source, items, m.selected_dish, "milder_source")
+        else:
+            matches = [
+                key
+                for key, name in items
+                if re.search(r"\b" + re.escape(source) + r"\b", name.casefold())
+            ]
+            if len(matches) != 1:
+                raise Ask("Which cart item do you mean?")
+            selected = matches[0]
+    except Ask:
+        names = "\n".join(f"{i}. {name} ({key})" for i, (key, name) in enumerate(items, 1))
+        raise Ask(names + "\nWhich cart item should I replace?", "milder_source") from None
+
+    line = next(item for item in cart.items if item.dish_id == selected)
+    filters_for_swap = filters(m, review=True)
+    filters_for_swap["exclude_allergens"] = sorted(
+        set(cart.excluded_allergens).union(m.temporary_allergen_restrictions)
+    )
+    menu = await tools.menu(cart.restaurant_id, filters_for_swap)
+    if menu.restaurant.restaurant_id != cart.restaurant_id:
+        raise Failure("INVALID_TOOL_RESULT")
+    original = next((d for d in menu.dishes if d.dish_id == selected), None)
+    m.candidate_dishes = []
+    if not original:
+        raise Ask("I couldn't check that item's spice level. Which item should I try?")
+    limits = [cart.profile_budget_paise, cart.order_budget_paise]
+    if m.budget is not None:
+        limits.append(m.budget * 100)
+    other_cost = cart.total_paise - line.line_total_paise
+    existing = {item.dish_id for item in cart.items}
+    m.active_constraints.max_spice = original.spice_level - 1
+    choices = rank(
+        m,
+        [
+            candidate(menu.restaurant, d)
+            for d in menu.dishes
+            if d.eligible
+            and d.available
+            and d.is_open
+            and d.dish_id not in existing
+            and d.spice_level < original.spice_level
+            and not set(d.allergens).intersection(filters_for_swap["exclude_allergens"])
+            and (
+                m.maximum_eta is None
+                or (d.eta_minutes is not None and d.eta_minutes <= m.maximum_eta)
+            )
+            and all(
+                cap is None or other_cost + line.quantity * d.price_paise <= cap for cap in limits
+            )
+        ],
+    )
+    if not choices:
+        raise Ask("No milder option fits at this restaurant. Which item should I try instead?")
+    m.selected_dish = selected
+    m.candidate_dishes = choices
+    m.pending_clarification = "milder_choice"
+    return choices
+
+
+async def edit(m: Memory, text: str, tools: Executor) -> CartView:
+    action = m.detected_intent
+    cart = await current_cart(m, tools)
     if action == "cart":
         return cart
-    if previous and previous.version != cart.version:
-        raise Failure("CART_VERSION_CONFLICT")
     args: dict[str, Any] = {"expected_version": cart.version}
     if action == "clear":
         updated = await tools.edit("clear_cart", args)
         m.selected_dish = None
         return updated
-    if action in {"remove", "update", "replace"}:
+    if action == "milder_choice":
+        dish_id = choose(
+            text, [(d.dish_id, d.name) for d in m.candidate_dishes], None, "milder_choice"
+        )
+        original = next((i for i in cart.items if i.dish_id == m.selected_dish), None)
+        if not original:
+            raise Failure("CART_VERSION_CONFLICT")
+        args.update(item_id=str(original.id), dish_id=dish_id)
+        action = "replace"
+        tool = "replace_cart_item"
+    elif action in {"remove", "update", "replace"}:
         if not cart.items:
             raise Failure("EMPTY_CART")
         parts = re.split(r"\s+(?:with|for|instead of)\s+", text, maxsplit=1)

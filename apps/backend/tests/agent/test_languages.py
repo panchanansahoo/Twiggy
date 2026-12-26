@@ -3,12 +3,22 @@
 from typing import Any
 
 import pytest
+import pytest_asyncio
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from tests.agent.test_chat import Chat, http, token
+from tests.schedule import open_active_venues
 
 __all__ = ["http"]
 pytestmark = pytest.mark.integration
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="module", autouse=True)
+async def language_menu(seeded_engine: AsyncEngine) -> None:
+    # These translation cases need dishes from multiple venues. The shared
+    # R001 fixture alone has no spice-4 veg item within the ₹300 example.
+    await open_active_venues(seeded_engine)
 
 
 @pytest.mark.parametrize(

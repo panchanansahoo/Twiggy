@@ -92,6 +92,24 @@ async function start(page: Page, request: APIRequestContext) {
   await add(page, dishes[0]);
   await preview(page);
 }
+test("a milder swap preserves the quantity and waits for a selection", async ({ page }) => {
+  await guest(page.request);
+  await open(page);
+  await ask(page, "add 2 D0001 under ₹700 without peanuts");
+  await ask(page, "swap the dosa for something less spicy");
+  const choices = last(page).getByRole("button", { name: /^Swap for / });
+  await expect(choices.first()).toBeEnabled();
+  const before = await cart(page);
+  expect(before.items[0].dish_id).toBe("D0001");
+  await turn(page, () => choices.first().click());
+  const after = await cart(page);
+  expect(after.items).toHaveLength(1);
+  expect(after.items[0].dish_id).not.toBe("D0001");
+  expect(after.items[0].quantity).toBe(2);
+  expect(after.total_paise).toBeLessThan(70000);
+  await preview(page);
+});
+
 test("signup, onboarding and a typed decision place exactly one order", async ({
   page,
   request,

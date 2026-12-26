@@ -1,4 +1,10 @@
 {
+  "groq/openai/gpt-oss-120b": {
+    "date": "2026-12-27",
+    "input": "0.33",
+    "output": "0.71",
+    "source": "https://console.groq.com/docs/models"
+  },
   "groq/openai/gpt-oss-20b": {
     "date": "2026-12-26",
     "input": "0.17",

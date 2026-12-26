@@ -93,6 +93,7 @@ async def test_browser_commerce(settings: Settings, seeded_engine: AsyncEngine) 
             "add_to_cart",
             "view_cart",
             "update_cart_item",
+            "replace_cart_item",
             "preview_order",
             "place_order",
             "cancel_order",

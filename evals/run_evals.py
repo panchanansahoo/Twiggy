@@ -14,6 +14,23 @@ from evals import ROOT
 RESULTS = ROOT / "evals/results"
 
 
+def revision():
+    """Record the tested code without collecting paths, credentials or remotes."""
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", *args], cwd=ROOT, stderr=subprocess.DEVNULL, timeout=5, text=True
+        ).strip()
+
+    try:
+        return {
+            "commit": git("rev-parse", "--verify", "HEAD"),
+            "dirty": bool(git("status", "--porcelain", "--", "apps", "evals", ":!evals/results")),
+        }
+    except (OSError, subprocess.SubprocessError):
+        return {"commit": None, "dirty": None}
+
+
 def select(cases, args):
     if args.failed_only:
         for result in sorted(RESULTS.glob("*/results.json"), reverse=True):
@@ -56,7 +73,7 @@ def main():
     parser.add_argument("--delay", type=float, default=6.0, help="Seconds between live cases")
     args = parser.parse_args()
     config = Settings()
-    if config.app_env == "production" or config.postgres_host not in (
+    if config.app_env == "production" or config.database_url.host not in (
         "127.0.0.1",
         "localhost",
     ):
@@ -75,6 +92,7 @@ def main():
     folder = RESULTS / (started.strftime("%Y%m%dT%H%M%S%fZ") + "-" + args.mode)
     metadata = {
         "started_utc": started.isoformat(),
+        "revision": revision(),
         "mode": args.mode,
         "provider": model.name if live else None,
         "model": model.model if live else "deterministic English rules",
