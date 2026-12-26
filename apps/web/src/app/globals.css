@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fafaf8;
+  --foreground: #191919;
+  --card: #fff;
+  --card-foreground: var(--foreground);
+  --primary: #c83b0b;
+  --primary-foreground: #fff;
+  --muted: #f4f3ef;
+  --muted-foreground: #686868;
+  --border: #e8e6e2;
+  --ring: #16803c;
+  --brand: #f65d21;
+  --radius: 1rem;
+}
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans Variable", sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+}
+
+@layer base {
+  * { @apply border-border; }
+  body { @apply bg-background text-foreground font-sans antialiased; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { @apply outline-2 outline-offset-4 outline-ring; }
+}
+
+@utility page-width {
+  width: min(60rem, 100% - clamp(2rem, 9vw, 6rem));
+  margin-inline: auto;
+}

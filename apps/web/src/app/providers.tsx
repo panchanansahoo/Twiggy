@@ -1,0 +1,230 @@
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  useEffect,
+  type ReactNode,
+} from "react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { api, explain, type Cart, type Profile } from "@/lib/shop";
+import { Frame } from "@/components/frame";
+
+type Shop = {
+  profile?: Profile | null;
+  changeUser: (profile: Profile | null) => void;
+  pending: boolean;
+  error: string;
+  offline: boolean;
+  cart?: Cart;
+  updating: boolean;
+  cartError: string;
+  update: (path: string, method: string, body?: object) => Promise<boolean>;
+  reload: () => void;
+  refreshCart: () => void;
+  cartChanged: (value?: Cart) => void;
+  guest: (city: string) => Promise<void>;
+  drawer: boolean;
+  setDrawer: (open: boolean) => void;
+  ask: (text: string) => void;
+  takePrompt: () => string;
+};
+const Store = createContext<Shop | null>(null);
+export function useShop() {
+  return useContext(Store)!;
+}
+
+function Session({ children }: { children: ReactNode }) {
+  const db = useQueryClient();
+  const path = usePathname();
+  const [offline, setOffline] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const queue = useRef("");
+  const sessions = useRef<BroadcastChannel | null>(null);
+  const router = useRouter();
+  const auth = useQuery({
+    queryKey: ["profile"],
+    queryFn: () => api<Profile | null>("session"),
+    enabled: path !== "/status",
+  });
+  function changeUser(user: Profile | null) {
+    queue.current = "";
+    setDrawer(false);
+    setExpired(false);
+    edit.reset();
+    db.removeQueries({ predicate: (q) => q.queryKey[0] !== "profile" });
+    db.setQueryData(["profile"], user);
+    sessions.current?.postMessage("changed");
+  }
+  const guest = async (city: string) => {
+    await api("guest", "POST", { city, diet: "nonveg", allergens: [] });
+    changeUser(await api<Profile>("session"));
+  };
+  const browse =
+    path === "/" ||
+    path === "/explore" ||
+    path.startsWith("/restaurants/") ||
+    path === "/genie" ||
+    path === "/groups" ||
+    path.startsWith("/groups/");
+  const boot = useQuery({
+    queryKey: ["guest"],
+    enabled: !!(browse && auth.data === null && !expired),
+    queryFn: async () => {
+      await api("guest", "POST", {
+        city: "Bengaluru",
+        diet: "nonveg",
+        allergens: [],
+      });
+      const p = await api<Profile>("session");
+      db.setQueryData(["profile"], p);
+      return true;
+    },
+    gcTime: 0,
+  });
+  const profile = auth.data;
+  const cartKey = ["cart", profile?.id];
+  const cart = useQuery({
+    queryKey: cartKey,
+    queryFn: ({ signal }) => api<Cart>("cart", "GET", undefined, signal),
+    enabled: !!profile,
+    refetchInterval: 30000,
+  });
+  function cartChanged(value?: Cart) {
+    if (!profile || db.getQueryData<Profile>(["profile"])?.id !== profile.id)
+      return;
+    void db.cancelQueries({ queryKey: cartKey });
+    if (value)
+      db.setQueryData<Cart>(cartKey, (previous) =>
+        previous &&
+        previous.cart_id === value.cart_id &&
+        previous.cart_version > value.cart_version
+          ? previous
+          : value,
+      );
+    sessions.current?.postMessage("cart");
+    void db.invalidateQueries({ queryKey: cartKey });
+  }
+  const edit = useMutation({
+    mutationFn: ({
+      path,
+      method,
+      body,
+    }: {
+      path: string;
+      method: string;
+      body?: object;
+    }) => api<Cart>(path, method, body),
+    onSuccess: cartChanged,
+    onError: () => cartChanged(),
+  });
+  useEffect(() => {
+    const channel = new BroadcastChannel("twiggy-session");
+    sessions.current = channel;
+    channel.onmessage = ({ data }) => {
+      if (data === "changed") window.location.reload();
+      if (data === "cart") void db.invalidateQueries({ queryKey: ["cart"] });
+    };
+    const sync = () => setOffline(!navigator.onLine);
+    const end = () => {
+      setExpired(true);
+      db.setQueryData(["profile"], null);
+      db.removeQueries({ predicate: (q) => q.queryKey[0] !== "profile" });
+      setDrawer(false);
+    };
+    sync();
+    window.addEventListener("offline", sync);
+    window.addEventListener("online", sync);
+    window.addEventListener("twiggy-expired", end);
+    return () => {
+      sessions.current = null;
+      channel.close();
+      window.removeEventListener("offline", sync);
+      window.removeEventListener("online", sync);
+      window.removeEventListener("twiggy-expired", end);
+    };
+  }, [db]);
+  const error = auth.error || boot.error;
+  const state: Shop = {
+    profile,
+    changeUser,
+    cart: cart.data,
+    drawer,
+    setDrawer,
+    offline,
+    pending: auth.isPending || boot.isFetching,
+    error:
+      expired && !profile && path !== "/login" && path !== "/signup"
+        ? "Session expired. Sign in again."
+        : error
+          ? explain(error)
+          : "",
+    updating: edit.isPending,
+    cartError:
+      edit.error || cart.error ? explain(edit.error || cart.error) : "",
+    update: async (path, method, body) => {
+      try {
+        await edit.mutateAsync({ path, method, body });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    reload: () => {
+      if (expired) {
+        router.push("/login");
+        return;
+      }
+      void db.invalidateQueries();
+    },
+    guest,
+    cartChanged,
+    refreshCart: () => {
+      edit.reset();
+      void db.invalidateQueries({ queryKey: ["cart"] });
+    },
+    ask: (text) => {
+      queue.current = text;
+    },
+    takePrompt: () => {
+      const value = queue.current;
+      queue.current = "";
+      return value;
+    },
+  };
+  return (
+    <Store.Provider value={state}>
+      <Frame>{children}</Frame>
+    </Store.Provider>
+  );
+}
+
+export function Providers({ children }: { children: ReactNode }) {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            retry: false,
+            staleTime: 15000,
+            refetchOnWindowFocus: true,
+          },
+        },
+      }),
+  );
+  return (
+    <QueryClientProvider client={client}>
+      <Session>{children}</Session>
+    </QueryClientProvider>
+  );
+}

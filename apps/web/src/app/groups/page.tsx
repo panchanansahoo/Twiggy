@@ -1,0 +1,265 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Users, Plus, Link2, ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Notice, Skeleton } from "@/components/common";
+import { useShop } from "@/app/providers";
+import { allergens, diets, explain, money } from "@/lib/shop";
+import {
+  createGroup,
+  extractInviteToken,
+  joinGroup,
+  listGroups,
+} from "@/lib/groups";
+
+export default function GroupsPage() {
+  const { profile, error } = useShop();
+  const router = useRouter();
+  const db = useQueryClient();
+
+  const groups = useQuery({
+    queryKey: ["groups", profile?.id],
+    queryFn: listGroups,
+    enabled: !!profile,
+  });
+
+  const [title, setTitle] = useState("");
+  const [sharedDiet, setSharedDiet] = useState("");
+  const [sharedAllergens, setSharedAllergens] = useState<string[]>([]);
+  const [budget, setBudget] = useState("");
+  const [inviteInput, setInviteInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState("");
+
+  if (!profile) {
+    return (
+      <main className="narrow">
+        {error ? (
+          <Notice>{error}</Notice>
+        ) : (
+          <Skeleton n={2} />
+        )}
+      </main>
+    );
+  }
+
+  function toggleAllergen(tag: string) {
+    setSharedAllergens((current) =>
+      current.includes(tag)
+        ? current.filter((item) => item !== tag)
+        : [...current, tag],
+    );
+  }
+
+  async function onCreate(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setIssue("");
+    try {
+      const parsedBudget = budget.trim() ? Number(budget.trim()) : null;
+      if (
+        parsedBudget !== null &&
+        (!Number.isInteger(parsedBudget) || parsedBudget < 0)
+      ) {
+        setIssue("Enter a whole-rupee group budget.");
+        setBusy(false);
+        return;
+      }
+      const created = await createGroup({
+        title: title.trim() || "Group order",
+        shared_diet: sharedDiet || null,
+        shared_allergens: sharedAllergens,
+        order_budget: parsedBudget,
+      });
+      await db.invalidateQueries({ queryKey: ["groups"] });
+      router.push(`/groups/${created.group_id}`);
+    } catch (err) {
+      setIssue(explain(err));
+      setBusy(false);
+    }
+  }
+
+  async function onJoin(e: React.FormEvent) {
+    e.preventDefault();
+    const token = extractInviteToken(inviteInput);
+    if (!token) {
+      setIssue("Paste a valid invitation link or token.");
+      return;
+    }
+    setBusy(true);
+    setIssue("");
+    try {
+      const joined = await joinGroup(token);
+      await db.invalidateQueries({ queryKey: ["groups"] });
+      router.push(`/groups/${joined.group_id}`);
+    } catch (err) {
+      setIssue(explain(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="wrap py-8 space-y-8">
+      <section className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="flex items-center gap-2 text-3xl font-extrabold tracking-tight">
+            <Users size={28} /> Group orders
+          </h1>
+          <p className="muted mt-1">
+            Order together in {profile.city}. Everyone adds their own items; the
+            host locks, previews, and confirms checkout.
+          </p>
+        </div>
+      </section>
+
+      {issue && <Notice>{issue}</Notice>}
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <form onSubmit={onCreate} className="block-card space-y-4">
+          <h2 className="flex items-center gap-2 text-xl font-bold">
+            <Plus size={20} /> Create a group order
+          </h2>
+          <label className="block space-y-1">
+            <span className="text-sm font-semibold">Group name</span>
+            <input
+              className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
+              placeholder="Friday team lunch"
+              maxLength={120}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1">
+              <span className="text-sm font-semibold">
+                Shared diet (optional)
+              </span>
+              <select
+                className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
+                value={sharedDiet}
+                onChange={(e) => setSharedDiet(e.target.value)}
+              >
+                <option value="">Each member’s own diet</option>
+                {Object.entries(diets).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="text-sm font-semibold">
+                Combined budget ₹ (optional)
+              </span>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                inputMode="numeric"
+                className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
+                placeholder="e.g. 1500"
+                value={budget}
+                onChange={(e) => setBudget(e.target.value)}
+              />
+            </label>
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold">
+              Shared allergen exclusions (optional)
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {allergens.map((tag) => (
+                <label
+                  key={tag}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#dfdcd6] px-3 py-1 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={sharedAllergens.includes(tag)}
+                    onChange={() => toggleAllergen(tag)}
+                  />
+                  {tag.replace("_", " ")}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <Button type="submit" disabled={busy}>
+            Create group cart
+          </Button>
+        </form>
+
+        <form onSubmit={onJoin} className="block-card space-y-4">
+          <h2 className="flex items-center gap-2 text-xl font-bold">
+            <Link2 size={20} /> Join with an invite
+          </h2>
+          <p className="muted text-sm">
+            Paste the invitation link or token shared by the group host. You
+            must be in the same city as the group order.
+          </p>
+          <label className="block space-y-1">
+            <span className="text-sm font-semibold">
+              Invitation link or token
+            </span>
+            <input
+              className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
+              placeholder="http://.../groups/join?token=..."
+              value={inviteInput}
+              onChange={(e) => setInviteInput(e.target.value)}
+            />
+          </label>
+          <Button type="submit" variant="outline" disabled={busy}>
+            Join group
+          </Button>
+        </form>
+      </div>
+
+      <section className="space-y-3">
+        <h2 className="text-xl font-bold">Your groups</h2>
+        {groups.isPending ? (
+          <Skeleton n={2} />
+        ) : groups.error ? (
+          <Notice retry={() => void groups.refetch()}>
+            Unable to load group orders.
+          </Notice>
+        ) : !groups.data?.length ? (
+          <div className="block-card muted">
+            No group orders yet. Create one above or join with an invite link.
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {groups.data.map((g) => (
+              <Link
+                key={g.group_id}
+                href={`/groups/${g.group_id}`}
+                className="block-card flex items-center justify-between gap-4 transition hover:border-[#ffb690]"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="truncate text-lg">{g.title}</strong>
+                    <span className="rounded-full bg-[#fff1e9] px-2.5 py-0.5 text-xs font-bold uppercase text-[#a1330b]">
+                      {g.role}
+                    </span>
+                    <span className="rounded-full bg-[#f4f3f1] px-2.5 py-0.5 text-xs font-bold uppercase text-[#554e48]">
+                      {g.status}
+                    </span>
+                  </div>
+                  <p className="muted text-sm">
+                    {g.restaurant ? g.restaurant.name : "No restaurant yet"} ·{" "}
+                    {g.member_count}{" "}
+                    {g.member_count === 1 ? "member" : "members"} ·{" "}
+                    {money(g.total_paise)}
+                  </p>
+                </div>
+                <ArrowRight size={18} />
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
