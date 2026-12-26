@@ -172,12 +172,25 @@ class Reason(BaseModel):
     count: int
 
 
+RelaxationKey = Literal["open_now", "max_price", "max_eta", "spice", "min_rating"]
+
+
+class Relaxation(BaseModel):
+    """Counterfactual suggestion that never relaxes diet, allergens or profile budget."""
+
+    key: RelaxationKey
+    label: str
+    match_count: int
+    next_value: str | None = None
+
+
 class Page(BaseModel):
     page: int
     page_size: int
     total: int
     total_pages: int
     no_match_reasons: list[Reason]
+    safe_relaxations: list[Relaxation] = Field(default_factory=list)
 
 
 class RestaurantPage(Page):

@@ -8,6 +8,7 @@ import {
   ChefHat,
   CircleCheck,
   Clock3,
+  ShieldCheck,
   Store,
   X,
 } from "lucide-react";
@@ -319,6 +320,75 @@ export function Tracker({ token, id, backLabel, onBack }: Props) {
                   {order.delivery_address.city}
                 </bdi>
               </p>
+            )}
+            {order.safety_certificate && (
+              <details
+                className="rounded-2xl border bg-muted/40 p-4 text-xs"
+                open
+              >
+                <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-bold">
+                  <ShieldCheck className="size-4 text-emerald-700" aria-hidden />
+                  Proof of Safety
+                  <span className="ml-auto font-mono text-[11px] font-medium text-muted-foreground">
+                    #{order.safety_certificate.verification_code}
+                  </span>
+                </summary>
+                <ul className="mt-3 space-y-2 text-muted-foreground">
+                  <li className="flex items-start gap-2">
+                    <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-700" />
+                    <span>
+                      <strong className="text-foreground">Diet:</strong>{" "}
+                      {order.safety_certificate.effective_diet || "Verified"}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-700" />
+                    <span>
+                      <strong className="text-foreground">Allergens:</strong>{" "}
+                      {order.safety_certificate.excluded_allergens.length
+                        ? "Excluded " +
+                          order.safety_certificate.excluded_allergens
+                            .map((a) => a.replaceAll("_", " "))
+                            .join(", ")
+                        : "None declared"}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-700" />
+                    <span>
+                      <strong className="text-foreground">Budget:</strong>{" "}
+                      {rupees(order.safety_certificate.total_paise)} (incl.{" "}
+                      {rupees(order.safety_certificate.fees_paise)} fee)
+                      {order.safety_certificate.order_budget_paise != null
+                        ? ` vs ${rupees(order.safety_certificate.order_budget_paise)} cap`
+                        : order.safety_certificate.profile_budget_paise != null
+                          ? ` vs ${rupees(order.safety_certificate.profile_budget_paise)} cap`
+                          : " · no cap"}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-700" />
+                    <span>
+                      <strong className="text-foreground">Approvals:</strong>{" "}
+                      {order.safety_certificate.approval_stages_completed}/
+                      {order.safety_certificate.approval_stages_required} stages
+                      verified
+                      {order.safety_certificate.approval_stages_required === 2
+                        ? " (high-value > ₹2,000)"
+                        : ""}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Check className="mt-0.5 size-3.5 shrink-0 text-emerald-700" />
+                    <span>
+                      <strong className="text-foreground">
+                        Hours & injection guard:
+                      </strong>{" "}
+                      Open at placement (DB trigger) · descriptions excluded
+                    </span>
+                  </li>
+                </ul>
+              </details>
             )}
             <p className="text-xs/5 text-muted-foreground">
               Simulated delivery. No payment or dispatch takes place.

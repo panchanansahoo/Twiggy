@@ -25,6 +25,7 @@ from app.schemas.discovery import (
     Page,
     Reason,
     ReasonCode,
+    Relaxation,
     RestaurantMatch,
     RestaurantPage,
     RestaurantView,
@@ -186,7 +187,12 @@ def rank_restaurants(results: list[RestaurantMatch], sort: Sort) -> None:
         results.sort(key=lambda r: r.name.casefold())
 
 
-def page_info(total: int, filters: SearchFilters, rejected: Counter[ReasonCode]) -> Page:
+def page_info(
+    total: int,
+    filters: SearchFilters,
+    rejected: Counter[ReasonCode],
+    relaxations: list[Relaxation] | None = None,
+) -> Page:
     size = filters.page_size
     return Page(
         page=filters.page,
@@ -196,6 +202,7 @@ def page_info(total: int, filters: SearchFilters, rejected: Counter[ReasonCode])
         no_match_reasons=[]
         if total
         else [Reason(code=code, count=rejected[code]) for code in sorted(rejected)],
+        safe_relaxations=[] if total else (relaxations or []),
     )
 
 
@@ -265,11 +272,114 @@ class Discovery:
             min_eta_minutes=min(etas) if etas else None,
         )
 
+    def _count_matches(
+        self, user: Customer, venues: list[Venue], filters: SearchFilters, *, menu: bool
+    ) -> list[Venue]:
+        dummy: Counter[ReasonCode] = Counter()
+        return [
+            v for v in venues if self._filter(user, v, filters, dummy, menu=menu).matching_dishes
+        ]
+
+    def _safe_relaxations(
+        self, user: Customer, venues: list[Venue], f: SearchFilters, *, menu: bool
+    ) -> list[Relaxation]:
+        """Compute counterfactual matches without EVER relaxing diet, allergens or profile cap."""
+        suggestions: list[Relaxation] = []
+        if f.open_now is True:
+            relaxed = f.model_copy(update={"open_now": None})
+            matched = self._count_matches(user, venues, relaxed, menu=menu)
+            if matched:
+                earliest = min(v.restaurant.opens_at for v in matched)
+                label = (
+                    f"Include closed venues (earliest opens {earliest:%H:%M} IST)"
+                    if len(matched) == 1 or not menu
+                    else f"Include closed menu (opens {earliest:%H:%M} IST)"
+                )
+                suggestions.append(
+                    Relaxation(
+                        key="open_now",
+                        label=label,
+                        match_count=len(matched),
+                        next_value="false",
+                    )
+                )
+        if f.max_price is not None:
+            base = int(f.max_price)
+            cap = None if user.budget_paise is None else user.budget_paise // 100
+            for delta in (50, 100, 200):
+                candidate = base + delta
+                if cap is not None and candidate > cap:
+                    continue
+                relaxed = f.model_copy(update={"max_price": candidate})
+                relaxed.__dict__.pop("max_paise", None)
+                matched = self._count_matches(user, venues, relaxed, menu=menu)
+                if matched:
+                    suggestions.append(
+                        Relaxation(
+                            key="max_price",
+                            label=f"Raise max price to ₹{candidate} (+₹{delta})",
+                            match_count=len(matched),
+                            next_value=str(candidate),
+                        )
+                    )
+                    break
+        if f.max_eta is not None:
+            for delta in (10, 20, 30):
+                candidate = f.max_eta + delta
+                relaxed = f.model_copy(update={"max_eta": candidate})
+                matched = self._count_matches(user, venues, relaxed, menu=menu)
+                if matched:
+                    suggestions.append(
+                        Relaxation(
+                            key="max_eta",
+                            label=f"Allow up to {candidate} min (+{delta} min)",
+                            match_count=len(matched),
+                            next_value=str(candidate),
+                        )
+                    )
+                    break
+        if (
+            f.spice_level is not None
+            or f.min_spice_level is not None
+            or f.max_spice_level is not None
+        ):
+            relaxed = f.model_copy(
+                update={
+                    "spice_level": None,
+                    "min_spice_level": None,
+                    "max_spice_level": None,
+                }
+            )
+            matched = self._count_matches(user, venues, relaxed, menu=menu)
+            if matched:
+                suggestions.append(
+                    Relaxation(
+                        key="spice",
+                        label="Remove spice level filter",
+                        match_count=len(matched),
+                        next_value=None,
+                    )
+                )
+        if f.min_rating is not None or f.min_dish_rating is not None:
+            relaxed = f.model_copy(update={"min_rating": None, "min_dish_rating": None})
+            matched = self._count_matches(user, venues, relaxed, menu=menu)
+            if matched:
+                suggestions.append(
+                    Relaxation(
+                        key="min_rating",
+                        label="Remove minimum rating filter",
+                        match_count=len(matched),
+                        next_value=None,
+                    )
+                )
+        return suggestions
+
     async def restaurants(self, f: SearchFilters, *, offset: int | None = None) -> RestaurantPage:
         user, venues = await self._load()
         rejected: Counter[ReasonCode] = Counter()
         results: list[RestaurantMatch] = []
-        if not await self._city_matches(user, f):
+        city_ok = await self._city_matches(user, f)
+        if not city_ok:
             rejected["CITY_MISMATCH"] += 1
         elif not venues:
             rejected["NO_RESTAURANT_MATCH"] += 1
@@ -279,7 +389,12 @@ class Discovery:
                 if result.matching_dishes:
                     results.append(result)
         rank_restaurants(results, f.sort)
-        page = page_info(len(results), f, rejected)
+        relaxations = (
+            self._safe_relaxations(user, venues, f, menu=False)
+            if not results and city_ok and venues
+            else []
+        )
+        page = page_info(len(results), f, rejected, relaxations)
         sliced = results[window(f, offset)]
         if f.summary:
             sliced = [r.model_copy(update={"matching_dishes": []}) for r in sliced]
@@ -290,7 +405,8 @@ class Discovery:
     ) -> MenuPage:
         user, venues = await self._load(restaurant_id)
         rejected: Counter[ReasonCode] = Counter()
-        if await self._city_matches(user, f):
+        city_ok = await self._city_matches(user, f)
+        if city_ok:
             result = self._filter(user, venues[0], f, rejected, menu=True)
             dishes = result.matching_dishes
             view: RestaurantView = result
@@ -304,7 +420,10 @@ class Discovery:
                 buffer_minutes=self.buffer_minutes,
             )
             dishes = []
-        page = page_info(len(dishes), f, rejected)
+        relaxations = (
+            self._safe_relaxations(user, venues, f, menu=True) if not dishes and city_ok else []
+        )
+        page = page_info(len(dishes), f, rejected, relaxations)
         return MenuPage(**page.model_dump(), restaurant=view, dishes=dishes[window(f, offset)])
 
     async def restaurant(self, restaurant_id: str) -> RestaurantView:

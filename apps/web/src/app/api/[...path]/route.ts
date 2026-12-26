@@ -3,7 +3,7 @@ import { apiBase } from "@/lib/api";
 
 const cookie = "twiggy_session";
 const routes =
-  /^(?:session|guest|auth\/(?:signup|login|logout)|profile|preferences(?:\/inferred)?|addresses(?:\/[\da-f-]+)?|restaurants(?:\/R\d{3}(?:\/menu)?)?|cart(?:\/items(?:\/[\da-f-]+)?)?|orders(?:\/(?:place|preview|[\da-f-]+(?:\/(?:track|cancel|events))?))?|groups(?:\/(?:join|[\da-f-]+(?:\/(?:restaurant|invites(?:\/[\da-f-]+)?|members\/[\da-f-]+|items(?:\/[\da-f-]+)?|lock|unlock|close|preview|place|events))?))?|chat(?:\/stream)?|conversations(?:\/[\da-f-]+)?)$/;
+  /^(?:session|guest|trust\/(?:summary|evaluate)|auth\/(?:signup|login|logout)|profile|preferences(?:\/inferred)?|addresses(?:\/[\da-f-]+)?|restaurants(?:\/R\d{3}(?:\/menu)?)?|cart(?:\/items(?:\/[\da-f-]+)?)?|orders(?:\/(?:place|preview|[\da-f-]+(?:\/(?:track|cancel|events))?))?|groups(?:\/(?:join|[\da-f-]+(?:\/(?:restaurant|invites(?:\/[\da-f-]+)?|members\/[\da-f-]+|items(?:\/[\da-f-]+)?|lock|unlock|close|preview|place|events))?))?|chat(?:\/stream)?|conversations(?:\/[\da-f-]+)?)$/;
 type Context = { params: Promise<{ path: string[] }> };
 
 async function handle(req: NextRequest, context: Context) {
@@ -19,6 +19,7 @@ async function handle(req: NextRequest, context: Context) {
   )
     return fail(403);
   const guest = path === "guest";
+  const publicTrust = path.startsWith("trust/");
   const login = guest || path === "auth/signup" || path === "auth/login";
   const session = path === "session";
   const token = req.cookies.get(cookie)?.value;
@@ -27,11 +28,11 @@ async function handle(req: NextRequest, context: Context) {
     "X-Accel-Buffering": "no",
   };
   if (session && !token) return NextResponse.json(null, { headers });
-  if (!token && !login) return fail(401);
+  if (!token && !login && !publicTrust) return fail(401);
   const target = guest ? "eval/token" : session ? "profile" : path;
   const key = req.headers.get("idempotency-key");
   const auth: Record<string, string> = { "Content-Type": "application/json" };
-  if (!login && token) auth.Authorization = "Bearer " + token;
+  if (!login && !publicTrust && token) auth.Authorization = "Bearer " + token;
   if (key) auth["Idempotency-Key"] = key;
   if (req.headers.get("last-event-id"))
     auth["Last-Event-ID"] = req.headers.get("last-event-id")!;
@@ -95,7 +96,7 @@ async function handle(req: NextRequest, context: Context) {
       status: upstream.status,
       headers,
     });
-    if (path === "auth/logout" || (upstream.status === 401 && !login)) {
+    if (path === "auth/logout" || (upstream.status === 401 && !login && !publicTrust)) {
       response.cookies.set(cookie, "", {
         path: "/api",
         httpOnly: true,

@@ -32,6 +32,22 @@ export type Page = {
   page_size: number;
 };
 export type Tracking = Summary & { history: Change[]; can_cancel: boolean };
+export type SafetyCertificate = {
+  effective_diet: string | null;
+  excluded_allergens: string[];
+  profile_budget_paise: number | null;
+  order_budget_paise: number | null;
+  total_paise: number;
+  fees_paise: number;
+  budget_passed: boolean;
+  approval_stages_required: number;
+  approval_stages_completed: number;
+  confirmed_at: string | null;
+  second_confirmed_at: string | null;
+  opening_hours_verified: boolean;
+  description_excluded: boolean;
+  verification_code: string;
+};
 export type Details = Tracking & {
   items: {
     dish_id: string;
@@ -41,6 +57,7 @@ export type Details = Tracking & {
   }[];
   fees_paise: number;
   delivery_address: { address_line: string; city: string } | null;
+  safety_certificate?: SafetyCertificate | null;
 };
 
 export const terminal = (state: State) =>

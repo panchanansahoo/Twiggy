@@ -230,7 +230,18 @@ function Restaurant({
     </article>
   );
 }
-type Result = { restaurants: Venue[]; total_pages: number; total: number };
+type Relaxation = {
+  key: "open_now" | "max_price" | "max_eta" | "spice" | "min_rating";
+  label: string;
+  match_count: number;
+  next_value: string | null;
+};
+type Result = {
+  restaurants: Venue[];
+  total_pages: number;
+  total: number;
+  safe_relaxations?: Relaxation[];
+};
 const empty = {
   vegetarian: false,
   jain_friendly: false,
@@ -399,7 +410,41 @@ export function Discovery({
           <div className="empty">
             <Search />
             <h3>No matching restaurants</h3>
-            <p>Try another dish or clear your search filters.</p>
+            <p>
+              Try another dish or adjust a non-safety filter. Dietary and
+              allergen rules are never relaxed.
+            </p>
+            {(result.data?.safe_relaxations?.length ?? 0) > 0 && (
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {result.data!.safe_relaxations!.map((item) => (
+                  <Button
+                    key={item.key}
+                    variant="outline"
+                    onClick={() => {
+                      setPage(1);
+                      if (item.key === "open_now") {
+                        apply((prev) => ({ ...prev, open_now: false }));
+                      } else if (item.key === "max_price" && item.next_value) {
+                        apply((prev) => ({
+                          ...prev,
+                          max_price: item.next_value!,
+                        }));
+                      } else if (item.key === "max_eta" && item.next_value) {
+                        apply((prev) => ({
+                          ...prev,
+                          max_eta: item.next_value!,
+                        }));
+                      } else if (item.key === "min_rating") {
+                        apply((prev) => ({ ...prev, min_rating: "" }));
+                      }
+                    }}
+                  >
+                    {item.label} · {item.match_count}{" "}
+                    {item.match_count === 1 ? "venue" : "venues"}
+                  </Button>
+                ))}
+              </div>
+            )}
             <Button variant="outline" onClick={reset}>
               Clear filters
             </Button>

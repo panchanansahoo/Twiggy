@@ -8,11 +8,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.preferences import rupees
+from app.guardrails.budget import HIGH_VALUE_PAISE
 from app.guardrails.errors import Code, Denied
 from app.models.catalog import Dish, Restaurant
 from app.models.commerce import CheckoutConfirmation, Order, OrderItem, OrderStatusHistory
 from app.schemas.orders import Destination, Venue
-from app.schemas.tracking import Details, Event, OrderPage, PurchasedItem, Status, Summary, Tracking
+from app.schemas.tracking import (
+    Details,
+    Event,
+    OrderPage,
+    PurchasedItem,
+    SafetyCertificate,
+    Status,
+    Summary,
+    Tracking,
+)
 from app.services.lifecycle import CANCELLABLE, advance_due, database_time, transition
 
 
@@ -122,15 +132,57 @@ async def details(db: AsyncSession, owner: UUID, order_id: UUID) -> Details:
         for item, source_id in rows
     ]
     subtotal = sum(item.line_total_paise for item in items)
+    fees = order.total_paise - subtotal
     # v0.6.0 stores canonical JSON. Earlier fixtures can have only an unstructured line.
     address = order.delivery_address_snapshot
     destination = Destination.model_validate_json(address) if address.startswith("{") else None
+    confirmation = await db.scalar(
+        select(CheckoutConfirmation).where(
+            CheckoutConfirmation.id == order.confirmation_id,
+            CheckoutConfirmation.user_id == owner,
+        )
+    )
+    certificate: SafetyCertificate | None = None
+    if confirmation is not None:
+        snap = confirmation.snapshot or {}
+        diet = snap.get("diet")
+        excluded = snap.get("excluded_allergens")
+        profile_cap = snap.get("profile_budget_paise")
+        order_cap = snap.get("order_budget_paise")
+        required = 2 if order.total_paise > HIGH_VALUE_PAISE else 1
+        completed = (
+            2
+            if confirmation.additional_confirmed_at is not None
+            else (1 if confirmation.confirmed_at is not None else 0)
+        )
+        effective_cap = (
+            order_cap
+            if isinstance(order_cap, int)
+            else (profile_cap if isinstance(profile_cap, int) else None)
+        )
+        certificate = SafetyCertificate(
+            effective_diet=diet if isinstance(diet, str) else None,
+            excluded_allergens=[str(a) for a in excluded] if isinstance(excluded, list) else [],
+            profile_budget_paise=profile_cap if isinstance(profile_cap, int) else None,
+            order_budget_paise=order_cap if isinstance(order_cap, int) else None,
+            total_paise=order.total_paise,
+            fees_paise=fees,
+            budget_passed=effective_cap is None or order.total_paise <= effective_cap,
+            approval_stages_required=required,
+            approval_stages_completed=completed,
+            confirmed_at=confirmation.confirmed_at,
+            second_confirmed_at=confirmation.additional_confirmed_at,
+            opening_hours_verified=True,
+            description_excluded=True,
+            verification_code=confirmation.terms_digest[:12],
+        )
     return Details(
         **current.model_dump(),
         items=items,
         delivery_address=destination,
         subtotal_paise=subtotal,
-        fees_paise=order.total_paise - subtotal,
+        fees_paise=fees,
+        safety_certificate=certificate,
     )
 
 

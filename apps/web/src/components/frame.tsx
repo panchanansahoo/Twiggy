@@ -191,6 +191,7 @@ export function Frame({ children }: { children: ReactNode }) {
         <footer className="wrap footer">
           <Logo />
           <p>Simulated orders · Food images are illustrative</p>
+          <Link href="/trust">Safety lab</Link>
           <Link href="/mcp-guide">MCP guide</Link>
           <Link href="/status">Service status</Link>
         </footer>

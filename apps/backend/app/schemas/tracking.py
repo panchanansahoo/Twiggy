@@ -60,8 +60,28 @@ class PurchasedItem(BaseModel):
     line_total_paise: int
 
 
+class SafetyCertificate(BaseModel):
+    """Non-secret deterministic audit summary of checks verified at placement."""
+
+    effective_diet: str | None
+    excluded_allergens: list[str]
+    profile_budget_paise: int | None
+    order_budget_paise: int | None
+    total_paise: int
+    fees_paise: int
+    budget_passed: bool
+    approval_stages_required: int
+    approval_stages_completed: int
+    confirmed_at: datetime | None
+    second_confirmed_at: datetime | None
+    opening_hours_verified: bool
+    description_excluded: bool
+    verification_code: str
+
+
 class Details(Tracking):
     delivery_address: Destination | None
     items: list[PurchasedItem]
     subtotal_paise: int
     fees_paise: int
+    safety_certificate: SafetyCertificate | None = None

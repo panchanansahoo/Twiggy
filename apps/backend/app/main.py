@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.routing import Route
 
 from app.agent.provider import configured_provider
-from app.api import cart, chat, discovery, groups, identity, orders, tracking
+from app.api import cart, chat, discovery, groups, identity, orders, tracking, trust
 from app.api.probes import router
 from app.core.config import Settings
 from app.core.errors import register_errors
@@ -53,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(orders.router)
     app.include_router(tracking.router)
     app.include_router(groups.router)
+    app.include_router(trust.router)
     app.router.routes.append(Route("/mcp", endpoint=mcp, name="mcp"))
     app.middleware("http")(limit_requests)
     register_errors(app)
