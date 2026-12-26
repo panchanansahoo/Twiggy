@@ -1,0 +1,36 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage*
+htmlcov/
+.uv-cache/
+
+# Node and Next
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+test-results/
+playwright-report/
+
+# Local work
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+.tmp/
+data/processed/*
+!data/processed/.gitkeep

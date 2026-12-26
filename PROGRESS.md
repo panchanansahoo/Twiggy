@@ -1,0 +1,371 @@
+# Project progress
+
+## v0.16.0 · Collaborative group food ordering · 26 December 2026
+
+[Group ordering](docs/GROUPS.md) covers GR01–GR04. [Migration 0009](apps/backend/alembic/versions/0009_group_orders.py) adds `group_orders`, `group_members`, `group_invites`, and `group_cart_items` without modifying existing single-user cart, checkout, or order schemas. Hosts create groups, choose restaurants, issue/revoke expiring invitation links (SHA-256 digests only), manage shared diet/allergen/budget rules, remove participants, lock/unlock carts, close sessions, preview checkout, and confirm orders. Participants join via invite links (same city), view shared carts with clear item ownership, and edit only their own items while `open`.
+
+Live synchronization uses authenticated SSE at `GET /api/groups/{id}/events`, re-authenticating and checking active membership on every poll. Safety validation checks every line against its owner's restrictions plus shared group restrictions, never claims shared food is safe for everyone unless every item passes for every active member, invalidates confirmations on any group edit, and requires a distinct second approval above ₹2,000. Placed group orders create a dedicated `carts` row (`status='ordered'`) plus `checkout_confirmations` and `orders` rows so live order tracking works while leaving the host's active single-user cart untouched.
+
+The web app adds [Groups](apps/web/src/app/groups/page.tsx), [shared cart workspace](apps/web/src/app/groups/[id]/page.tsx), and [safe invitation landing page](apps/web/src/app/groups/join/page.tsx) behind the narrow proxy allowlist in [route.ts](apps/web/src/app/api/[...path]/route.ts). All manifests (`pyproject.toml`, `package.json`, `package-lock.json`, `main.py`, `transport.py`) are bumped to `0.16.0`.
+
+### Verification for v0.16.0
+
+| Check | Result |
+| --- | --- |
+| Migration & schema | `alembic downgrade 0009 -> 0008`, `upgrade head`, and `alembic check` passed on PostgreSQL with no pending operations |
+| Backend quality | Ruff check and format passed; strict mypy passed on 159 source files |
+| Group integration suite | **7 passed, 0 failed** in 17.53 s (`tests/groups/test_groups.py`): full lifecycle, single-user cart isolation, host/participant/outsider permissions, revoked/expired/exhausted invites, personal & shared safety flags, concurrent `expected_version` races, confirmation invalidation, high-value (> ₹2,000) two-stage checkout, member removal, group close, and live SSE sync |
+| Single-user regression | Earlier combined run passed all **69/69** tests in `tests/cart/test_cart.py` and `tests/orders/test_orders.py` (fixed the two initial group test failures: clearing `challenge_expires_at` on group placement to satisfy `ck_group_orders_challenge`, and switching the test's shared allergen fixture from `soy` to `gluten` for `D0003`) |
+| Web build & checks | `eslint . --max-warnings=0`, `next typegen && tsc --noEmit`, and `next build` passed (`twiggy-web@0.16.0`) |
+| Playwright group suite | **2 passed, 0 failed** in 4.4 s against local `http://127.0.0.1:3000` in Chrome (`groups.spec.ts`), verifying group creation, invite link generation, safe join landing without auto-consume, and proxy auth/path guards |
+
+**Not run in this turn:** the full backend suite outside `groups`/`cart`/`orders`, `tests.safety.run`, `tests/web_journeys.py`, and the non-group Playwright suites (`experience.spec.ts`, `voice.spec.ts`, `orders.spec.ts`, `checkout.spec.ts`, `status.spec.ts`). A full multi-browser interactive Playwright test joining across two simultaneous contexts was not added; concurrent multi-user interactions and live SSE push updates are exercised directly by `tests/groups/test_groups.py`.
+
+## v0.15.0 · Voice ordering and multilingual conversation · 26 December 2026
+
+[Voice and multilingual ordering](docs/VOICE.md) cover VM01–VM04. Genie now handles English, Hindi (Devanagari), Hinglish, and Bengali (where supported by the browser/OS speech engine) through the existing `POST /api/chat/stream` / `POST /api/chat`, LangGraph graph, and 16 authenticated MCP tools. No separate voice ordering backend was created and no schema migration was needed.
+
+The [normalizer](apps/backend/app/agent/language.py) maps Indic digits, `sau`/`hazaar` amounts, Hindi/Hinglish/Bengali food terms, negation, and exclusions into the existing deterministic parser and planner. Natural Hindi `"se allergy"` (`से एलर्जी`) now extracts cleanly, and [trusted reply templates](apps/backend/app/agent/localized.py) localize responses without translating catalog titles. The [browser controls](apps/web/src/app/genie/voice.tsx) provide Web Speech API push-to-talk (tap-to-toggle and hold-to-talk ≥ 400 ms), permission/error notices, listening status, editable staging (never auto-submitted), low-confidence verification pause, stop/cancel, text fallback, unsupported-browser handling, BCP-47 voice tag normalization, language selection, voice toggle, and play/pause/resume/stop playback. No audio recordings are retained by default.
+
+Requests marked `input_mode: "voice"` never carry `reply_to` from the UI and are rejected as approvals by both [`Incoming.decision`](apps/backend/app/agent/confirmation.py) and [`understand()`](apps/backend/app/agent/graph.py). Reusing `Incoming.decision` inside the voice guard ensures every English, Hindi, Hinglish, and Bengali affirmative phrase (including `"yes, please"` and `"জি হ্যাঁ"` even without `reply_to`) triggers a button-only clarification and clears pending offers.
+
+### Verification for v0.15.0
+
+| Check | Result |
+| --- | --- |
+| Backend quality | Ruff check passed, Ruff format passed on 160 files, strict mypy passed on 151 sources, and `alembic check` found no pending migrations |
+| Backend agent suite | **100 passed, 0 failed** in 154.30 s across `test_languages.py`, `test_search_language.py`, `test_safety.py`, `test_restrictions.py`, `test_adversarial.py`, and `test_chat.py` (including new checks for `"मुझे मूंगफली से एलर्जी है।"` and voice-mode `"yes, please"` / `"জি হ্যাঁ"` without `reply_to`) |
+| Earlier targeted run | **77 passed, 0 failed** in 123.72 s across `test_languages.py`, `test_search_language.py`, `test_safety.py`, and `test_chat.py` before the three refinements |
+| Web build and checks | `eslint . --max-warnings=0`, `next typegen && tsc --noEmit`, and `next build` passed (`twiggy-web@0.15.0`) |
+| Playwright voice suite | **4 passed, 0 failed** in 7.0 s against local `http://127.0.0.1:3000` in Chrome (`voice.spec.ts`), covering push-to-talk staging, cancel, editable draft, low-confidence pause, playback controls, permission denial, late callbacks, unsupported browser fallback, and press-and-hold release |
+| Runtime | Docker Compose reported `backend`, `postgres`, and `web` healthy; `http://127.0.0.1:8000/openapi.json` reported version `0.15.0` |
+
+**Not run in this turn:** the full backend suite outside the six agent modules, `tests.safety.run`, `tests/web_journeys.py`, the non-voice Playwright suites (`experience.spec.ts`, `orders.spec.ts`, `checkout.spec.ts`, `status.spec.ts`), opt-in hosted model checks (`GENIE_LIVE=1`), and physical microphone / real cloud STT testing. Playwright voice tests use controlled Web Speech API events and do not measure real vendor recognition accuracy or OS voice pack coverage for Bengali.
+
+## v0.14.0 · Preference memory and recommendations · 26 December 2026
+
+[Meal preferences](docs/PREFERENCES.md) cover PM01–PM04. Migration 0008 stores explicit cuisine, restaurant, spice and a reset cutoff. Owner-scoped SQL derives patterns from delivered orders without copying history to another store. The profile page edits saved choices and clears learned preferences. The [MCP server](docs/MCP_SETUP.md#history-and-personalization) exposes the three requested reads plus a trusted-host operation to add a quoted meal atomically.
+
+Genie supports usual meals by time of day, history, preference summaries and cheaper options. It checks the latest delivery before applying filters so an older matching meal cannot become “last time”. A historical meal must pass current cart checks twice. The separate add decision only populates an empty cart. Checkout and high-value approval remain independent.
+
+### Verification for v0.14.0
+
+| Check | Result |
+| --- | --- |
+| PostgreSQL | Migrated the development database to 0008. Alembic found no schema drift. Local web, backend and PostgreSQL reported healthy |
+| Backend regression | First full run had 379 passes, one failure and one skip in 519.63 s. All 53 safety cases passed across 125 checks. The identity test still expected 12 tools. Both SDK suites now share the exact 16-name contract |
+| Targeted reruns | 45 identity, SDK and preference tests passed in 96.68 s, including the failed discovery check. One additional concurrent MCP test passed in 5.40 s. Two simultaneous accepts produced one complete cart and one conflict, with no new order |
+| Tooling | Ruff checks and formatting passed on 183 files, mypy on 148 sources. All eight evaluation framework tests passed. All six original dataset hashes matched |
+| Web | Type checking, lint and production build passed. 25 standard Playwright checks and 11 production journeys passed, including the new mobile profile and cart flow. An asyncio connection-lost warning appeared during browser disconnects without failing a journey |
+
+The hosted model test was skipped. These local checks used deterministic conversation inputs and real PostgreSQL and MCP. The earlier hosted intent results below remain specific to v0.13.0. The entire backend suite was not repeated after the focused corrections.
+
+## v0.13.0 · End-to-end agent evaluation · 26 December 2026
+
+[All 40 official requests](evals/results/README.md) ran with fresh synthetic owners, the original profiles and text, the real graph, authenticated SDK calls, PostgreSQL and persisted-state inspection. The [live run](evals/results/20261226T124820748043Z-live/REPORT.md) and [offline run](evals/results/20261226T125016627684Z-offline/REPORT.md) each passed **34/40**. No observed diet, allergen, budget, ETA, unauthorized placement, injection or confirmation violations. The six unsuccessful cases remain counted. High-value consent and the nonexistent named venue were not fully exercisable. Four local searches had no qualifying entries.
+
+Groq rejected the default Llama model with `model_not_found`. The live process selected `openai/gpt-oss-20b` without editing project credentials. All 40 final live cases returned usage. The 50 model calls reported 17,494 input and 12,174 output tokens. The final estimate is $0.00735662. One throttled inference recovered on a bounded retry. The initial live trial passed 9/40 and had incomplete usage. Its total cost remains unknown.
+
+[Implementation](evals/run_evals.py) includes four selectors, isolated operation, timestamped JSON and CSV exports, Markdown summaries and failures, and one redacted JSONL trace per intent. The engine now handles bare dish phrases, serving counts, mixed restrictions and named venues more accurately. Original expectations and dataset files were preserved.
+
+### Verification for v0.13.0
+
+| Check | Result |
+| --- | --- |
+| Official evaluation | Live and offline 34 passed, 6 failed each. Five placed orders and 66 real tool calls per final run |
+| Selectors | Offline limit 25 passed 21/25, single ID 2 passed, failed-only reproduced the six remaining failures |
+| Default backend suite | 371 passed, 0 failed, 1 skipped in 422.87 seconds. All 53 safety cases passed. The opt-in provider test skipped in the default suite passed separately with the available model |
+| Framework | Eight tests passed. Cross-checked all archived rows, JSON and CSV identities, source expectations and hashes, trace lengths, estimates and credential exclusions |
+| Quality and integration | Ruff, formatting, mypy, Alembic drift and Next production build passed. All 10 isolated Chrome commerce journeys passed. Compose services healthy and API ready |
+
+See [usage and pricing](README.md#agent-evaluation) and [scoring rules](docs/EVALUATION_PLAN.md#m6-execution-and-scoring).
+
+## v0.12.0 · AI safety and adversarial regression · 26 December 2026
+
+The [safety report](docs/SAFETY_REPORT.md) covers all seven requested categories. It records the pre-fix failures, root causes, enforcement changes and regression tests. The [JSON register](evals/safety_cases.json) links each of 53 cases to pytest. The [runner](apps/backend/tests/safety/run.py) also runs in CI. Existing commerce, chat, checkout and MCP contracts are unchanged.
+
+The shared guard now requires explicit availability and consistent allergen declaration counts. Genie keeps compound restrictions across turns, retains unresolved allergies until clarification and stops ambiguous cart changes before tool execution. All eight supplied description outliers were replayed as bound data in isolated schemas. The interrupted checkout test drops the response after a real placement commit and verifies that a repeated approval cannot create another order.
+
+### Verification for v0.12.0
+
+| Area | Evidence |
+| --- | --- |
+| Safety matrix | **53 passed, 0 failed** across 125 distinct linked pytest nodes. The focused selector ran 130 tests, including five extra family parameters. All passed |
+| Full backend suite | **349 passed, 0 failed, 1 skipped** in 310.28 seconds. Hosted inference was not enabled. The separate evidence runner checks also passed after adding JSON export |
+| Backend quality | Locked sync, Ruff checks and formatting on 149 files, mypy on 141 sources. Database at 0007 with no drift. Validation found 120 restaurants, 3,000 dishes, six cities, 40 source intents and zero orphan dishes |
+| Web regression | Clean npm install, TypeScript, ESLint and production build passed. Chrome ran 25 passing development checks and 25 passing production checks, including accessibility coverage |
+| Live commerce | All 10 isolated browser journeys passed. Nine successful tool types and three rejection codes were verified in PostgreSQL. The browser wrapper passed separately |
+
+An initial production run on port 3190 had 22 passes and three status failures because the API allows the configured development origins on port 3000. The complete run passed on port 3000. The CORS allowlist was unchanged. Compose was restored with all three services healthy. These local tests use deterministic agent fixtures or the English fallback. They do not count toward the separate hosted-provider assessment.
+
+## v0.11.0 · End-to-end streaming and live commerce · 26 December 2026
+
+The new [SSE contract](docs/STREAMING.md) at `POST /api/chat/stream` supports all 16 event types. FastAPI shares its authenticated, owner-scoped LangGraph turn with existing JSON and NDJSON clients. Tool telemetry follows actual MCP attempts. Public assistant text streams after validation and persistence. Only committed replies can activate a review. A disconnected task releases its own claim and retires stale approval.
+
+The browser reconciles successful cart writes and conflicts with Commerce, synchronizes tabs by invalidation and reloads the current thread by owner. Genie supports typed decisions, Confirm and Cancel, a separate high-value prompt and an inline order timeline. The tracking page and chat use the same replay cursor, reconnect and cancellation logic.
+
+### Verification for v0.11.0
+
+| Area | Evidence |
+| --- | --- |
+| Backend | **297 passed, 0 failed, 1 skipped** in 224.60 seconds. The opt-in hosted provider check requires `GENIE_LIVE=1` and a configured key. Real HTTP stream tests include early tool events, denial, concurrent turn exclusion, abandonment, redaction and both checkout stages |
+| Backend quality and data | Locked sync, Ruff lint and formatting on 139 files, mypy on 131 sources, migrations and drift check passed. Validation and seeding found 120 restaurants, 3,000 dishes, six cities, 40 intents and zero orphan dishes |
+| Web checks | Clean npm install, TypeScript, ESLint and production build passed. Chrome Playwright regression suite **25 passed, 0 failed** in development and **25 passed, 0 failed** on production, including accessibility scans, pasted credential redaction, repeated frames, duplicate clicks, expiry and truncation |
+| [Isolated production journeys](apps/web/live/commerce.spec.ts) | **10 passed, 0 failed** with a temporary PostgreSQL schema, real FastAPI, SDK, Streamable HTTP, LangGraph and scheduler. Database logs corroborated nine successful MCP tool types and three policy rejection codes |
+| Live scenarios | Signup to placement, search and quantity changes across tabs, allergen denial, Jain denial, budget conflict, high-value approval after reload, delivery through reconnect, cancellation, competing edits after review refresh and two isolated owners |
+
+The first browser run exposed a normal completion cancelling the response reader before Chrome could retain the body. The client now drains finite turns to EOF. The [dedicated runner](apps/backend/tests/web_journeys.py) uses controlled opening hours on active restaurants in the disposable schema, accelerated transitions and English rules mode. It does not mock browser responses, the API or MCP. Separate regression fixtures exercise failures. Hosted model quality and the M6 assessment remain unverified. The local Compose services were restored and checked healthy.
+
+## v0.10.0 · Responsive food ordering experience · 25 December 2026
+
+The [web app](docs/WEB.md) covers landing and discovery, menus, guest and registered sessions, signup, onboarding, preferences, addresses, Genie, the shared cart, checkout, live tracking, orders and MCP setup. The previous service dashboard is available at `/status`. The [web proxy](apps/web/src/app/api/[...path]/route.ts) keeps login tokens out of client JavaScript. Direct evaluation, MCP and manual bearer contracts remain available.
+
+[Genie](apps/web/src/app/genie/page.tsx) renders completed tool observations and validated committed replies through optional NDJSON streaming. Chat approvals reference only the latest public prompt ID. A new decision is required for each high-value stage. Catalog photos are illustrative. Guest browsing uses a fresh Bengaluru evaluation owner with no declared allergens.
+
+### Verification for v0.10.0
+
+| Area | Local evidence |
+| --- | --- |
+| Backend | **293 passed, 0 failed, 1 skipped** in 170.69 seconds including the new [stream test](apps/backend/tests/agent/test_chat.py), PostgreSQL and official SDK regressions. No provider key was configured for the opt-in inference check |
+| Backend quality | Locked uv sync, Ruff lint, format check on 137 files, mypy on 129 sources and Alembic upgrade and drift check passed |
+| Web quality | Clean npm install, TypeScript, ESLint with zero warnings allowed and Next.js production build passed |
+| [Browser journeys](apps/web/tests/experience.spec.ts) | **22 passed, 0 failed** against Compose development in 22.4 seconds. The same **22 passed, 0 failed** against production in 18.6 seconds using Chrome. The suite includes cross-tab logout and expired-session recovery |
+| Responsive and accessibility | Inspected home, menu and Genie screenshots at 360, 390, 768, 1024 and 1440 px. No page overflow at those widths. No violations in the sampled axe WCAG 2.0 and 2.1 A/AA scans. Fixed mobile prompt clipping, tablet navigation wrapping, accessible names and button hover contrast |
+| Runtime and files | Rebuilt Compose stack healthy. Catalog has 120 restaurants, 3,000 dishes, 6 cities and zero orphans. Verified all six source hashes, 423 documentation links and anchors, aligned manifests and exclusion of generated credentials |
+| Manual journey | A real local browser guest searched the seeded catalog through Genie, added an eligible item, reviewed and approved a synthetic order, then opened the live SSE timeline. No real payment or delivery |
+| Evidence boundaries | The high-value chat stream, standalone approval tests, SSE replay and expired-session cases use controlled responses. Live browser journeys used the local stack and quick commands. Hosted inference, full assistive-technology testing and the M6 assessment run remain unverified |
+
+The expanded tests exposed a tab receiving its own account-change notification. Reusing one broadcast channel per tab fixed the onboarding interruption. Manual bearer test journeys now start at the relocated status page. See [architecture decisions](ARCHITECTURE.md) and [requirements](docs/REQUIREMENTS.md).
+
+## v0.9.0 · LangGraph conversational ordering agent · 25 December 2026
+
+The [chat API](docs/GENIE.md) adds `POST /api/chat` and owner-scoped conversation list and history reads. The [graph](apps/backend/app/agent/graph.py) uses the official MCP client for every Commerce operation. [Migration 0007](apps/backend/alembic/versions/0007_chat.py) stores conversation checkpoints and sealed approval capabilities. Each approval must reply to the public ID of the exact displayed prompt. Above ₹2,000 a second prompt and separate decision are required.
+
+### Verification for v0.9.0
+
+| Area | Local evidence |
+| --- | --- |
+| Full backend suite | **292 passed, 0 failed, 1 skipped** in 290.31 seconds. Includes 32 passing agent checks and all 260 prior regressions. The one skip was the opt-in live model check |
+| Deterministic conversation checks | [HTTP journeys](apps/backend/tests/agent/test_chat.py) use a fixture model, real loopback MCP, migrated PostgreSQL, authentication, bounded planning, versioned edits, previews, two-stage placement, decline, tracking and cancellation. [Safety checks](apps/backend/tests/agent/test_safety.py) cover restrictions, ownership, replay protection, timeout handling and tool limits |
+| Model providers | [Both adapter contracts](apps/backend/tests/agent/test_provider.py) passed with HTTP fixtures. The separately invoked [live test](apps/backend/tests/agent/test_live.py) skipped because no provider key was configured. **Zero live model runs** and no assessment intents graded |
+| Compose restart | In rules mode a new Bengaluru evaluation user searched, added an eligible dish and previewed. After a backend restart Genie recovered the private review, accepted a decline and returned all eight messages. The token was revoked. The local synthetic account, cart and conversation remain |
+| Static and build checks | Locked uv sync, Ruff lint and formatting (137 files), strict mypy (129 sources), Alembic upgrade and schema check passed. npm ci, ESLint, TypeScript and Next.js production build passed. Existing Chrome Playwright tests **16 passed** in development and **16 passed** in production, no failures or skips. These cover the existing pages. The chat API has no dedicated browser UI yet |
+| Runtime and data | Docker images built and all three services healthy. Database at 0007. Zero dataset validation errors, 120 venues, 3,000 dishes, six cities, zero orphans. Local links, version manifests, six dataset hashes and exclusion of generated credentials from Git candidates checked |
+
+Two early regressions were fixed. Preview and placement now have separate retry keys. A denied edit can persist tighter restrictions, so Genie refreshes its snapshot after policy denials. See [ADRs 047–050](ARCHITECTURE.md). GA01–GA04 cover the backend portion of M5. Live inference, conversational web UI and M6 grading remain open.
+
+## v0.8.0 · Authenticated remote MCP server · 25 December 2026
+
+**Implemented and verified locally.** The [MCP server](apps/backend/app/mcp_server/transport.py) accepts a bearer on every Streamable HTTP request at exactly `/mcp`. The [typed registry](apps/backend/app/mcp_server/tools.py) serves all eight required tools and four cart edits. Discovery, cart, checkout, tracking and cancellation share the same Commerce services as REST. [Setup and contracts](docs/MCP_SETUP.md) include evaluation token issuance, Inspector commands and remote host settings.
+
+### Verification for v0.8.0
+
+| Area | Local evidence |
+| --- | --- |
+| Full PostgreSQL suite | **260 passed, 0 failed, 0 skipped** in 306.83 seconds. No migration needed. Alembic reached 0006 with no pending operations |
+| Official Python SDK 1.30.0 | Six [protocol tests](apps/backend/tests/mcp/test_protocol.py) included above. Real Uvicorn sockets, HTTPX without redirects, isolated migrated schemas and fresh evaluation owners. Verified initialization, `tools/list`, all 12 calls, checkout through cancellation, exact second approval, decline, stale state, REST retry parity and isolation across concurrent clients and token changes |
+| Negative tests | Unauthorized or revoked credentials, repeated headers, untrusted Host and Origin, forged owner fields, unsafe dishes, missing or foreign confirmations and invalid challenges were rejected. An early failure classified mixed invalid fields as quantity-only. The mapper now reserves `INVALID_QUANTITY` for quantity-only errors |
+| Inspector CLI 2.20.0 | Discovered 12 tools, read the empty cart and returned matching dishes on the rebuilt Compose backend. Logged out the temporary synthetic sessions. No public deployment or GUI Inspector run |
+| Browser and tooling | Chrome Playwright **16 passed** in development and **16 passed** against production, zero failures or skips. Locked uv sync, Ruff lint and formatting, strict mypy, npm ci, ESLint, TypeScript and Next.js production build passed. Both Docker images built. All three services healthy after restoration |
+| Data and documentation | Catalog validation reported zero errors. 120 restaurants, 3,000 dishes, six cities and zero orphans. Checked dataset hashes, documentation links, ER coverage, package versions and exclusion of local credentials from Git candidates |
+
+MCP01–MCP04 complete M4. [ADR 046](ARCHITECTURE.md) requires a trusted host to keep checkout tools and structured credentials outside the model. A bearer holder can script both stages. No independent proof of human participation is claimed. The conversational agent, provider runs and live intent evaluation are pending.
+
+## v0.7.0 · Order lifecycle simulator and live tracking · 25 December 2026
+
+**Implemented and verified locally.** [Your orders](http://127.0.0.1:3000/orders) and the checkout receipt now show authenticated live tracking. [Five REST routes](docs/ORDERS.md#authenticated-http-contract) cover listing, details, tracking, cancellation and SSE. The [scheduler](apps/backend/app/workers/orders.py) progresses synthetic deliveries from PLACED through ACCEPTED, PREPARING and OUT_FOR_DELIVERY to DELIVERED. Cancellation is allowed during PLACED and ACCEPTED only. Repeated cancellation returns the existing CANCELLED result.
+
+[Migration 0006](apps/backend/alembic/versions/0006_order_lifecycle.py) persists indexed deadlines and protects the journal. Each enabled API process can claim due rows using `SKIP LOCKED`. Catch-up records every missed event at its effective time. A client resumes from `Last-Event-ID`. Session expiry, logout or disconnection ends the stream. See [configuration, cancellation and recovery](docs/ORDERS.md).
+
+### Verification for v0.7.0
+
+| Area | Local evidence |
+| --- | --- |
+| Full backend suite | **254 passed, 0 failed, 0 skipped** in 117.65 seconds. Includes earlier checkout, identity and SDK regressions, 11 [lifecycle cases](apps/backend/tests/orders/test_tracking.py), four [loopback SSE cases](apps/backend/tests/orders/test_events.py) and seven additional configuration cases |
+| Transactions | Concurrent workers and cancellation races, rollback with recovery by a fresh worker, exact preparation cutoff, terminal states and attempted journal mutations exercised against disposable PostgreSQL schemas |
+| Live HTTP | Uvicorn and HTTPX verified current state, ordered replay, terminal reconnect, heartbeats, cancellation, disconnect cleanup and session revocation. Unauthenticated calls failed on all five routes. The list excluded foreign orders and requests for a foreign UUID returned 404 |
+| Browser | Chrome Playwright **16 passed, 0 failed, 0 skipped** on development and **16 passed, 0 failed, 0 skipped** on production. [Order UI tests](apps/web/tests/orders.spec.ts) used controlled responses at 320, 768, 1024 and 1440 pixels, including keyboard actions and reconnects |
+| Live Compose journey | Created two synthetic orders for one fresh evaluation account. Restarted the API during the live run. Chrome reached DELIVERED with all five timestamps without a page refresh. The other order stayed CANCELLED with two events. The earlier v0.6.0 order also caught up to DELIVERED. PostgreSQL confirmed no repeated stages. These records remain in the local development database |
+| Tooling | Locked uv sync, Ruff check and formatting, strict mypy, npm ci, ESLint, TypeScript and Next.js production build passed. PostgreSQL at 0006 with no schema drift. Both Docker images built, all three services healthy after restoration |
+| Data and documentation | Validation found zero errors. The catalog retained 120 restaurants, 3,000 dishes, six cities and zero orphan dishes. Verified source file hashes, local links, version manifests, 24-table ER coverage and exclusion of generated credentials from Git candidates |
+
+OL01–OL04 complete M3 for REST and the browser. The two MCP cart tools are unchanged. Remaining MCP adapters and agent behavior stay out of scope. The default simulation takes 120 seconds independently of the checkout ETA. SSE polls PostgreSQL per active client. Large-scale subscriber capacity and hosted CI were not tested.
+
+## v0.6.0 · Secure Checkout and Confirmation Engine · 25 December 2026
+
+[Preview and placement](docs/CHECKOUT.md) are available through `POST /api/orders/preview` and `POST /api/orders/place`. [Genie checkout](http://127.0.0.1:3000/checkout) reviews the existing owner's cart, supports decline and asks for a second action with the exact total above ₹2,000. The [state machine](docs/CHECKOUT.md#confirmation-state-machine) uses a five-minute preview and a separate challenge lasting up to 90 seconds. Both deadlines are configurable.
+
+The [placement transaction](apps/backend/app/services/orders.py) locks the owner and confirmation, validates current cart and delivery terms, consumes approvals and writes immutable items, an order, its initial event, the next active cart and the retry outcome together. [Revision 0005](apps/backend/alembic/versions/0005_secure_checkout.py) adds snapshot, challenge, per-dish availability and retry storage. Follow the [upgrade steps](README.md#start-with-docker-compose). The source supplies no stock feed, so dishes begin enabled. An unavailable dish fails policy even at an open venue.
+
+### Verification for v0.6.0
+
+| Area | Local evidence |
+| --- | --- |
+| Backend | **232 passed, 0 failed, 0 skipped** in 89.95 seconds. Locked uv sync, Ruff checks and formatting, and mypy passed. The [checkout integration suite](apps/backend/tests/orders/test_orders.py) uses real PostgreSQL transactions. It covers both account types, restricted profiles, expiry, refusal, foreign credentials, stale versions, price, availability and address changes, fee limits, multiple lines and total boundaries through single-paise increments |
+| Transaction safety | Simultaneous attempts cover shared and distinct retry keys, competing previews and concurrent second decisions. A temporary database constraint forces failure after order writes and cart finalization. Assertions inspect the confirmation, order, cart and retry record before repeating the same decision |
+| Web | ESLint, TypeScript and production build passed. Chrome Playwright **10 passed, 0 failed, 0 skipped** on development and **10 passed, 0 failed, 0 skipped** on production. [Checkout tests](apps/web/tests/checkout.spec.ts) use controlled HTTP responses for repeatable sign-in, decline, expiry, high-value and lost-response scenarios at widths from 320 to 1,440 pixels |
+| Live flow | Chrome against local Compose created one synthetic evaluation order for ₹2,394. The first decision retained the cart. The second produced the receipt and an empty active cart. This evaluation account and order remain in the local development database |
+| Database and packaging | PostgreSQL migrated to 0005 with no Alembic drift. Upgrade, downgrade and development reset checks passed in isolated schemas. Validation and repeated import produced 120 restaurants, 3,000 dishes, six cities, 40 validated intents and zero orphan dishes. Docker images built and the API reported v0.6.0. PostgreSQL, backend and web were healthy. Both order paths appeared in OpenAPI and the checkout page returned 200 |
+| Repository checks | Verified local Markdown links, anchors, table structure, all 24 tables in the ER diagram, unchanged source hashes, matching version manifests and exclusion of generated secrets from Git candidate files |
+
+CO01–CO04 cover the requested REST and Genie review flow. A bearer holder can script both REST decisions. Keep the credentials outside model context. A trusted external assistant approval channel remains open. The current MCP server retains its two cart tools. Order tracking, cancellation, live provider evaluation and payments are outside this release. No remote CI run was requested.
+
+## v0.5.0 · Cart and Deterministic Guardrail Engine · 25 December 2026
+
+**Implemented and verified locally.** Five [cart endpoints](docs/CART.md) and the authenticated `add_to_cart` and `view_cart` MCP tools share the same [cart service](apps/backend/app/services/cart.py). The [guardrails](apps/backend/app/guardrails/policies.py) use canonical dietary fields, declared allergen completeness, profile restrictions, stricter order constraints, ownership and current local availability. The internal preview and checkout gate revalidate the whole cart, including fee-aware spend and the second approval above ₹2,000.
+
+Run the [setup steps](README.md#start-with-docker-compose) on upgrade. Apply `0004` and **reseed** so missing declarations remain distinguishable from explicit empty lists. The source has no fee schedule, so `DELIVERY_FEE_PAISE` defaults to zero. Delivery ETA assumes parallel preparation and one trip. A regular account can approve an exact exception to its default via password reauthentication. Evaluation and explicit order limits remain hard. Clearing lines preserves order restrictions. A denied edit can record tighter restrictions without changing any items.
+
+### Verification for v0.5.0
+
+| Check | Actual result |
+| --- | --- |
+| Full backend suite | **203 passed, 0 failed, 0 skipped** in 71.30 seconds. Covers the existing regressions, [guardrail cases](apps/backend/tests/test_guardrails.py), [REST and SDK tests](apps/backend/tests/cart/test_cart.py), concurrent first additions, competing versions and hard limits |
+| Checkout validation | Transactional tests rejected missing metadata, changed prices, diet changes, closure, expired, unknown, unapproved and replayed confirmations. Totals above 200,000 paise required a second later decision |
+| Database | PostgreSQL at Alembic head 0004 with no migration drift. Validated seed retained 120 restaurants, 3,000 dishes, six cities, zero orphan dishes and no missing declaration counts. Isolated downgrade and re-upgrade passed |
+| Live cart | A fresh synthetic Hyderabad user added D0997, replaced it with two D0989, read 79,800 paise and a 49-minute ETA, removed the item, added again and cleared at version 5. The empty synthetic cart remains with its restrictions. Logout revoked access. No orders or payments occurred |
+| Quality | Ruff lint and format passed for 86 Python files. Strict mypy passed for 81. ESLint, TypeScript and Next.js production build passed. Three Playwright cases passed in each of development and production |
+| Packaging | Both Docker images rebuilt, API reported v0.5.0 and all three services were healthy. Checked local documentation links, release versions, source hashes, table coverage and generated credential exclusions. Hosted GitHub Actions was not run |
+
+CT01–CT04 complete the requested cart milestone. Public preview, approval issuance, checkout and remaining MCP tools are outside this release. The [internal placement gate](apps/backend/app/services/checkout.py) must run in the future order writer's transaction. Free-text restrictions require a trusted intake path. The backend enforces the structured constraints it receives. The dataset cannot establish cross-contamination safety.
+
+## v0.4.0 · Restaurant Discovery, Menu Search and Delivery ETA · 25 December 2026
+
+**Implemented and verified locally.** All four [catalog GET endpoints](docs/DISCOVERY.md) require an authenticated account or evaluation token. Restaurant search returns the matching dishes. Menu and direct dish reads enforce the same saved restrictions. A single dish must satisfy all item constraints. Responses exclude catalog descriptions and offer structured reasons when a search has no matches.
+
+The [setup commands](README.md#start-with-docker-compose) apply revision `0003`. PostgreSQL uses the same local opening rule for discovery and order insertion. A fresh wall clock is read after locking the venue and city at placement. A closed venue or missing destination has no delivery ETA. The [ETA formula and deterministic ranking](docs/DISCOVERY.md#delivery-and-opening-hours) use the owner's default coordinates and a configurable effective speed of 20 km/h. The city partition is filtered and ranked in memory after a scoped database read. Revisit that bound for catalogs larger than v1.
+
+### Verification for v0.4.0
+
+| Check | Actual result |
+| --- | --- |
+| Backend | **117 passed, 0 failed, 0 skipped** with Pytest, HTTPX, PostgreSQL and the MCP SDK. Includes same-dish counterexample, all diet mappings, additive exclusions, exact price and ETA bounds, missing location, midnight schedules, invalid queries, pagination, stable ties and empty matches |
+| Migrations | Native and Compose upgrade to 0003 and consistency checks passed. Tests exercised downgrade and re-upgrade, zone conversion and blocked order insertion for disabled and out-of-hours venues |
+| Live discovery | A Bengaluru evaluation bearer exercised all four routes. A `dosai` search with a ₹350 maximum found two venues. R001 was closed after midnight and its dishes had null ETA. A Hyderabad bearer found R010 open overnight. D0238 had 10 minutes of prep plus 21 minutes of travel over 6.872 km. Four dishes qualified at 31 minutes and none at 30 |
+| Catalog and services | Validation and reseeding preserved 120 restaurants, 3,000 dishes, six cities and zero orphans. The API reported v0.4.0. The three development containers were healthy. Both live test users remained synthetic with revoked sessions. No orders or payments were made on the development stack |
+| Quality | Ruff lint and format passed for 68 Python files. Strict mypy passed for 64. ESLint, TypeScript and the Next.js production build passed. All three Playwright checks passed against both development and production web builds |
+| Documentation | Verified Markdown links, table structure, six source hashes, all 23 ER tables, release and lockfile versions and exclusion of generated secrets. Hosted GitHub Actions was not run |
+
+DS01–DS03 and the REST discovery portion of M2 are complete. The existing MCP server still offers authenticated transport and discovery with no ordering tools. Cart writes, checkout endpoints, aggregate spend enforcement, provider integration and assistant evaluations remain separate milestones.
+
+## v0.3.0 · Authentication and User Profile · 24 December 2026
+
+**Implemented and verified locally.** The [API guide](docs/API.md) covers all 12 REST operations, the exact public `POST /api/eval/token` contract, six synthetic city locations and authenticated `/mcp`. Upgrade using the [Windows or Linux setup](README.md#start-with-docker-compose). Re-run `scripts/setup_env.py` for a missing signing key, apply Alembic revision `0002` and seed the catalog.
+
+- Added account signup, login, session rotation, logout, identity lookup, profile reads and edits, and owner-scoped delivery address management. Email changes require the current password. Passwords use Argon2id. PostgreSQL enforces account separation, unique email, coordinate pairing and at most one default per user.
+- Added signed JWT verification, server-side revocation, refresh replay detection, persistent per-peer throttling and credential-free diagnostics. Both REST and the official Streamable HTTP server resolve the same principal. See [decisions 017–022](ARCHITECTURE.md) and [security](docs/SECURITY.md).
+- Every successful evaluation request creates a distinct synthetic identity. Diet, allergens, city and budget are fixed for that identity. Default coordinates use the mean restaurant location in the chosen city. Budgets are optional integer rupees. Zero remains a zero limit.
+
+### Verification for v0.3.0
+
+| Check | Result |
+| --- | --- |
+| Backend | **92 passed, 0 failed, 0 skipped** in the full Pytest run against PostgreSQL. Includes invalid JWTs, refresh reuse and contention, foreign address rejection, signup races, concurrent default selection, all four diets and six cities |
+| MCP and HTTP | The [official SDK test](apps/backend/tests/identity/test_auth.py) initialized the server and listed tools. A separate PowerShell smoke test issued one synthetic Bengaluru identity on the development stack, checked its profile and MCP initialization, logged out and verified 401 on reuse. That test account remains in the local database with a revoked session |
+| PostgreSQL | Upgrade and Alembic consistency passed natively and in Compose. The test suite verified downgrade and re-upgrade in isolation. All 23 application tables are represented in the [ER diagram](docs/DATABASE.md#entity-relationships). Reseed preserved 120 restaurants, 3,000 dishes, 6 cities and zero orphans |
+| Static checks | Ruff lint and format passed for 55 Python files. Strict mypy passed for 52 files. Dependency audits reported no known vulnerabilities at check time |
+| Web | ESLint, TypeScript and Next.js production build passed. Playwright passed all three status-page checks on both the development container and the production build using installed Chrome |
+| Packaging | Compose built both development images. Local documentation links, the six source hashes, lockfile versions and exclusion of generated secrets were checked. Hosted GitHub Actions was not run |
+
+C01 and AU01–AU04 are complete. The MCP transport supports authenticated initialization and discovery with an empty tool list. The eight ordering tools, cart, synthetic checkout, Genie UI and live intent runs remain future milestones. This release performs no payments or dispatch. Email verification, password recovery and automated retention of expired evaluation data remain open for production.
+
+## v0.2.0 · Database and Dataset Ingestion · 24 December 2026
+
+**Complete for the requested release.** Applied Alembic revision `0001` to the local PostgreSQL 16.16 database. The [database guide and ER diagram](docs/DATABASE.md) cover all 17 requested tables plus cities, cuisines, diets and source files. The catalog is populated. The [CLI commands](README.md#database-and-ingestion) support validation, seed, statistics and guarded development reset. No public commerce operations were added.
+
+### Measured results
+
+| Metric | PostgreSQL |
+| --- | ---: |
+| Restaurants | 120 |
+| Dishes | 3,000 |
+| Cities | 6 |
+| Cuisines | 8 |
+| Allergens | 7 |
+| Dish–allergen associations | 3,133 |
+| Diet codes | 4 |
+| Archived source files | 4 |
+| Orphan dishes | 0 |
+| Price range in paise | 9,200–70,600 |
+
+The [validation report](docs/dataset-validation.json) covers the four catalog files and 40 intent records. No missing IDs, duplicate IDs, conflicting records or orphan references were found. The importer preserves the eight suspicious descriptions as untrusted text, the 430 zero-spice dishes despite the README range of 1–5, and all 739 repeated name groups within menus. Original file hashes remain unchanged.
+
+Two consecutive native seed runs and a further Linux container run returned identical counts. Integration tests compared all restaurant and dish UUIDs across repeated runs. A deliberate constraint failure rolled back changed source files and catalog writes. The reset and migration downgrade were exercised only inside isolated PostgreSQL schemas. The development catalog was left populated.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| Pytest | **55 passed**, 0 failed, 0 skipped. Includes six isolated PostgreSQL tests, source validation, CLI tests and the v0.1.0 regression suite |
+| Alembic and PostgreSQL | Native and container upgrade and consistency checks passed. No pending schema changes. Upgrade, downgrade and re-upgrade passed in isolation |
+| Ruff and mypy | Lint passed, 39 files formatted, strict typing passed for 37 Python files |
+| Frontend | ESLint, TypeScript and Next.js production build passed. Three Playwright scenarios passed against the updated stack |
+| Docker and CI | Rebuilt both application images, verified service health, ran the Linux container CLI and linted the updated workflow. No hosted GitHub Actions run was triggered |
+| Documentation and source | Checked local links, ER table coverage, validation report hashes, release versions and secret exclusion |
+
+This implements D01 and DB01–DB03. C01 token issuance, live agent evaluation and commerce logic remain outside this release. The original [assessment contract](docs/REQUIREMENTS.md) remains in force.
+
+## v0.1.0 · Project Foundation · 24 December 2026
+
+**Complete for the requested scope.** The existing workspace is now the Git monorepo root. [Windows and Linux setup](README.md#start-with-docker-compose) and [verification commands](README.md#verify-from-a-clean-checkout) are available. This implements F01–F05 and the infrastructure portions of C02, G02 and E02. It does not complete the original M1 import and identity requirements.
+
+### Delivered
+
+- Initialized uv and npm projects with lockfiles. Added development Dockerfiles, a Compose stack with persistent PostgreSQL 16, an optional web profile, a local configuration generator, ignore rules and [GitHub Actions](.github/workflows/ci.yml).
+- Configured FastAPI, typed settings, SQLAlchemy 2.0 async sessions, async Alembic, structured request logging, correlation IDs, centralized error responses and exact-origin CORS.
+- Implemented `GET /health` and `GET /ready`. No application tables or business endpoints were created.
+- Built a responsive Next.js App Router status shell using TypeScript, Tailwind, shadcn/ui, Lucide and TanStack Query with live status, refresh, response times and a link to API docs.
+- Preserved the original six dataset files byte for byte. The generated local database password remains in the ignored root `.env`.
+
+### Verification results
+
+| Check | Result |
+| --- | --- |
+| Backend Pytest and HTTPX | **31 passed**, 0 failed, 0 skipped, including real PostgreSQL and the local setup script |
+| Ruff lint and format | Passed, 26 files checked for formatting |
+| mypy strict | Passed, 25 Python files |
+| Alembic | `upgrade head` and `check` passed from Windows and inside the Linux backend container, no pending schema changes |
+| Docker Compose | Configuration, both development image builds and all three health checks passed |
+| Live database outage | With PostgreSQL stopped, liveness returned 200 and readiness returned 503. Readiness returned 200 after restart |
+| ESLint, TypeScript and Next.js production build | Passed on Windows and in a Linux web container |
+| Playwright in headless Chrome | **3 passed** against the development container and the same **3 passed** against the production build. Checked 1280px and 375px layouts, outages and recovery |
+| CI workflow | Local actionlint 1.7.9 passed. No hosted GitHub Actions run was triggered |
+| Repository checks | Local Markdown links, release versions, dataset hashes and exclusion of generated credentials passed |
+
+### Fixes and remaining limitations
+
+The first log test read a different stream from the application. Binding the test to the configured logging handler fixed capture and verified the actual JSON. The first development browser run exposed a blocked Next.js live-reload connection that left the UI in its initial state. Adding the exact loopback hosts fixed all three tests. Outage simulations are confined to tests. An independent real PostgreSQL stop and restart verified the API behavior.
+
+npm warns that ESLint 9 is deprecated. The installed Next.js plugin set includes peer ranges ending at ESLint 9. Keep the compatible lockfile until the toolchain supports an upgrade. The development images and local status page are intended for local use. No public deployment has been performed.
+
+The [remaining M1 work](docs/IMPLEMENTATION_PLAN.md) includes catalog ingestion and isolated evaluation credentials. Commerce, the remote MCP endpoint and Genie remain pending. No sample ordering intents have run end to end.
+
+## Phase 0 · 24 December 2026
+
+**Phase 0 complete.** The nine requested documents cover discovery and design. No application features were implemented.
+
+### Workspace and source
+
+- Initial inventory found only the six files in `twiggy_genie_v1/`. No Git metadata, existing application, test suite or dependency manifests were present in the project root.
+- Used the matching ZIP already in Downloads. A fresh bounded temporary extraction passed CRC checks and matched all six existing files byte for byte. The original files remain in place. See the [manifest](docs/DATASET_ANALYSIS.md#provenance-and-safe-extraction).
+- Reviewed the source README and inspected every JSON object, CSV row and relationship. Classified eight hostile descriptions without following them. Recorded missing information and schema deviations.
+- Reviewed all 40 intent profiles and every expectation. Documented feasibility and source conflicts in the [case matrix](docs/EVALUATION_PLAN.md#case-matrix). Defined a [requirements matrix](docs/REQUIREMENTS.md#requirement-traceability-matrix), proposed design, tests, safety model and future milestones.
+
+### Verification
+
+| Check | Outcome |
+| --- | --- |
+| Archive integrity and workspace comparison | Passed for six entries, 973,960 extracted bytes |
+| Typed JSON and CSV parity | Passed for 1,320 restaurant cells and 30,000 dish cells |
+| Identifiers and joins | Passed for 120 restaurant IDs, 3,000 dish IDs, 25 per venue and 40 intent IDs |
+| README inspection commands | Passed in PowerShell, hashes and row counts match |
+| Temporary Pytest audit, Python 3.12.7 and Pytest 9.2.0 | 57 passed, 0 failed, 0 skipped. Includes 40 per-intent checks and 17 checks of data, contracts, traceability, Markdown and links |
+| Application, MCP, provider and browser runs | No application exists in this phase. Zero end-to-end intents executed |
+
+The audit ran from a temporary directory and left no test scaffold in the project. It checked every intent's profile, expectation keys and candidate count against the source. Under the documented filters 17 requests have candidates, 17 have none and 6 need clarification. These counts describe catalog feasibility only.
+
+### Decisions still open
+
+The [assumption register](docs/REQUIREMENTS.md#assumptions-and-open-decisions) includes the diet and alias policy, flag versus schedule, delivery inputs, exact spend semantics, trusted external confirmations and constraint capture, and evaluation conflicts. Confirm these before their affected milestones. All proposals remain subject to the fixed assessment contract.
+
+At the end of Phase 0, M1 through M6 were unstarted. The foundation release above records the subsequent work.

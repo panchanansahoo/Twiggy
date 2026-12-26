@@ -1,0 +1,79 @@
+name: Twiggy Genie
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.23"
+          enable-cache: true
+          cache-dependency-glob: apps/backend/uv.lock
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Start isolated database and API
+        run: |
+          python scripts/setup_env.py
+          docker compose --profile web config --quiet
+          docker compose up --build -d --wait
+          curl -fsS http://127.0.0.1:8000/health
+          curl -fsS http://127.0.0.1:8000/ready
+
+      - name: Check backend and schema
+        working-directory: apps/backend
+        run: |
+          uv sync --locked
+          uv run ruff check . ../../scripts ../../evals
+          uv run ruff format --check . ../../scripts ../../evals
+          uv run mypy
+          uv run alembic upgrade head
+          uv run alembic check
+          uv run python -m app.dataset validate --report ../../data/processed/validation.json
+          uv run python -m app.dataset seed
+          uv run python -m app.dataset stats
+          uv run python -m tests.safety.run --full
+
+      - name: Verify the evaluation framework without a hosted model
+        run: uv run --project apps/backend python -m pytest -c apps/backend/pyproject.toml evals -q
+
+      - name: Check and build web
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run build
+
+      - name: Test production ordering journeys and accessibility with the running API
+        working-directory: apps/web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+
+      - name: Exercise isolated streaming and commerce workflows
+        working-directory: apps/backend
+        run: uv run pytest -q tests/web_journeys.py -s
+
+      - name: Stop CI services
+        if: always()
+        run: docker compose down
