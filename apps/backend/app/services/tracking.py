@@ -1,0 +1,158 @@
+"""All customer reads and actions are scoped to the authenticated owner."""
+
+from datetime import datetime, timedelta
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import Settings
+from app.core.preferences import rupees
+from app.guardrails.errors import Code, Denied
+from app.models.catalog import Dish, Restaurant
+from app.models.commerce import CheckoutConfirmation, Order, OrderItem, OrderStatusHistory
+from app.schemas.orders import Destination, Venue
+from app.schemas.tracking import Details, Event, OrderPage, PurchasedItem, Status, Summary, Tracking
+from app.services.lifecycle import CANCELLABLE, advance_due, database_time, transition
+
+
+async def owned(db: AsyncSession, owner: UUID, order_id: UUID, *, writing: bool = False) -> Order:
+    order = await db.scalar(
+        select(Order)
+        .where(Order.user_id == owner, Order.id == order_id)
+        .with_for_update(read=not writing)
+        .execution_options(populate_existing=True)
+    )
+    if order is None:
+        raise Denied(Code.NOT_FOUND)
+    return order
+
+
+async def history(db: AsyncSession, owner: UUID, order_id: UUID, after: int = 0) -> list[Event]:
+    rows = await db.scalars(
+        select(OrderStatusHistory)
+        .join(Order)
+        .where(Order.user_id == owner, Order.id == order_id, OrderStatusHistory.sequence > after)
+        .order_by(OrderStatusHistory.sequence)
+    )
+    return [
+        Event(
+            order_id=row.order_id,
+            sequence=row.sequence,
+            status=Status(row.status.upper()),
+            created_at=row.created_at,
+        )
+        for row in rows
+    ]
+
+
+async def summaries(
+    db: AsyncSession, owner: UUID, *, order_id: UUID | None = None, offset: int = 0, limit: int = 1
+) -> list[Summary]:
+    snapshot = CheckoutConfirmation.snapshot
+    query = (
+        select(
+            Order,
+            Restaurant.source_id,
+            func.coalesce(snapshot["restaurant"]["name"].as_string(), Restaurant.name),
+            snapshot["eta_minutes"].as_integer(),
+        )
+        .join(Restaurant, Restaurant.id == Order.restaurant_id)
+        .join(CheckoutConfirmation, CheckoutConfirmation.id == Order.confirmation_id)
+        .where(Order.user_id == owner)
+        .order_by(Order.created_at.desc(), Order.id.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    if order_id is not None:
+        query = query.where(Order.id == order_id)
+    rows = await db.execute(query)
+    return [
+        Summary(
+            order_id=order.id,
+            restaurant=Venue(id=source_id, name=name),
+            status=Status(order.status.upper()),
+            can_cancel=order.status in CANCELLABLE,
+            placed_at=order.created_at,
+            updated_at=order.status_changed_at,
+            next_transition_at=order.next_transition_at,
+            estimated_delivery_time=order.created_at + timedelta(minutes=minutes)
+            if minutes
+            else None,
+            total=rupees(order.total_paise),
+            total_paise=order.total_paise,
+        )
+        for order, source_id, name, minutes in rows
+    ]
+
+
+async def list_orders(db: AsyncSession, owner: UUID, page: int, size: int) -> OrderPage:
+    total = await db.scalar(select(func.count()).select_from(Order).where(Order.user_id == owner))
+    orders = await summaries(db, owner, offset=(page - 1) * size, limit=size)
+    return OrderPage(orders=orders, page=page, page_size=size, total=total or 0)
+
+
+async def _tracking(db: AsyncSession, order: Order) -> Tracking:
+    # The caller holds the order lock so the summary and journal share one revision.
+    (summary,) = await summaries(db, order.user_id, order_id=order.id)
+    return Tracking(**summary.model_dump(), history=await history(db, order.user_id, order.id))
+
+
+async def track(db: AsyncSession, owner: UUID, order_id: UUID) -> Tracking:
+    return await _tracking(db, await owned(db, owner, order_id))
+
+
+async def details(db: AsyncSession, owner: UUID, order_id: UUID) -> Details:
+    order = await owned(db, owner, order_id)
+    current = await _tracking(db, order)
+    rows = await db.execute(
+        select(OrderItem, Dish.source_id)
+        .join(Dish, Dish.id == OrderItem.dish_id)
+        .where(OrderItem.order_id == order.id)
+        .order_by(OrderItem.id)
+    )
+    items = [
+        PurchasedItem(
+            dish_id=source_id,
+            name=item.dish_name,
+            unit_price_paise=item.unit_price_paise,
+            quantity=item.quantity,
+            line_total_paise=item.quantity * item.unit_price_paise,
+        )
+        for item, source_id in rows
+    ]
+    subtotal = sum(item.line_total_paise for item in items)
+    # v0.6.0 stores canonical JSON. Earlier fixtures can have only an unstructured line.
+    address = order.delivery_address_snapshot
+    destination = Destination.model_validate_json(address) if address.startswith("{") else None
+    return Details(
+        **current.model_dump(),
+        items=items,
+        delivery_address=destination,
+        subtotal_paise=subtotal,
+        fees_paise=order.total_paise - subtotal,
+    )
+
+
+async def cancel(
+    db: AsyncSession,
+    owner: UUID,
+    order_id: UUID,
+    settings: Settings,
+    *,
+    now: datetime | None = None,
+) -> Tracking:
+    order = await owned(db, owner, order_id, writing=True)
+    instant = now or await database_time(db)
+    # Lock first, then check the clock. Downtime cannot extend the cancellation window.
+    await advance_due(db, order, instant, settings)
+    if order.status in CANCELLABLE:
+        transition(order, "cancelled", max(instant, order.status_changed_at), settings)
+        await db.flush()
+    elif order.status != "cancelled":
+        # Persist any scheduled transitions that became due before cancellation.
+        await db.commit()
+        raise Denied(Code.ORDER_NOT_CANCELLABLE)
+    result = await _tracking(db, order)
+    await db.commit()
+    return result

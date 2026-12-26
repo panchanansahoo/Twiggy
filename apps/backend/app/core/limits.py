@@ -1,0 +1,56 @@
+"""Shared, fixed-minute limits for public issuance and authenticated traffic."""
+
+import hmac
+import time
+
+from fastapi import Request, Response
+from sqlalchemy import case, delete
+from sqlalchemy.dialects.postgresql import insert
+from starlette.middleware.base import RequestResponseEndpoint
+
+from app.core.config import Settings
+from app.core.errors import error_response
+from app.db.session import Database
+from app.models.identity import RateWindow
+
+
+async def limit_requests(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    path = request.url.path.rstrip("/")
+    if not (path.startswith("/api/") or path == "/mcp") or request.method == "OPTIONS":
+        return await call_next(request)
+    settings: Settings = request.app.state.settings
+    db: Database = request.app.state.database
+    category = "api"
+    limit = settings.api_limit_per_minute
+    if path in ("/api/auth/login", "/api/auth/signup", "/api/auth/refresh"):
+        category = path
+        limit = settings.auth_limit_per_minute
+    elif path == "/api/eval/token":
+        category = path
+        limit = settings.eval_limit_per_minute
+
+    host = request.client.host if request.client else "unknown"
+    key = hmac.digest(
+        settings.jwt_secret.get_secret_value().encode(),
+        f"rate:{category}:{host}".encode(),
+        "sha256",
+    ).hex()
+    minute, elapsed = divmod(int(time.time()), 60)
+    stmt = insert(RateWindow).values(key=key, window=minute, hits=1)
+    count = stmt.on_conflict_do_update(
+        index_elements=[RateWindow.key],
+        set_={
+            "window": minute,
+            "hits": case((RateWindow.window == minute, RateWindow.hits + 1), else_=1),
+        },
+    ).returning(RateWindow.hits)
+    # Count failed requests independently of the business transaction.
+    async with db.sessions.begin() as session:
+        hits = (await session.execute(count)).scalar_one()
+        if hits == 1:
+            await session.execute(delete(RateWindow).where(RateWindow.window < minute - 1))
+    if hits > limit:
+        return error_response(
+            429, "RATE_LIMITED", "Too many requests", {"Retry-After": str(60 - elapsed)}
+        )
+    return await call_next(request)

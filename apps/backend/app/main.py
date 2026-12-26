@@ -1,0 +1,72 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.routing import Route
+
+from app.agent.provider import configured_provider
+from app.api import cart, chat, discovery, groups, identity, orders, tracking
+from app.api.probes import router
+from app.core.config import Settings
+from app.core.errors import register_errors
+from app.core.limits import limit_requests
+from app.core.observability import configure_logging, correlate
+from app.core.security import Passwords
+from app.db.session import Database
+from app.mcp_server.transport import AuthenticatedMCP
+from app.services.cart import utc_now
+from app.workers.orders import scheduler
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    config = settings or Settings()
+    configure_logging(config.log_level)
+    database = Database(config)
+    mcp = AuthenticatedMCP(config)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        try:
+            async with mcp.manager.run(), scheduler(database.sessions, config):
+                yield
+        finally:
+            await database.close()
+
+    app = FastAPI(title="Twiggy Genie API", version="0.16.0", lifespan=lifespan)
+    app.state.settings = config
+    app.state.cart_clock = utc_now
+    app.state.database = database
+    app.state.passwords = Passwords()
+    app.state.genie_provider = configured_provider(config)
+    app.state.genie_mcp_port = config.genie_mcp_port
+    app.include_router(chat.router)
+    app.include_router(router)
+    app.include_router(identity.public)
+    app.include_router(identity.private)
+    app.include_router(discovery.router)
+    app.include_router(cart.router)
+    app.include_router(orders.router)
+    app.include_router(tracking.router)
+    app.include_router(groups.router)
+    app.router.routes.append(Route("/mcp", endpoint=mcp, name="mcp"))
+    app.middleware("http")(limit_requests)
+    register_errors(app)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=config.cors_origins,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=[
+            "X-Request-ID",
+            "Idempotency-Key",
+            "Last-Event-ID",
+            "Authorization",
+            "Content-Type",
+            "MCP-Protocol-Version",
+            "Mcp-Session-Id",
+        ],
+        expose_headers=["X-Request-ID", "Retry-After", "Mcp-Session-Id"],
+        allow_credentials=False,
+    )
+    app.middleware("http")(correlate)
+    return app
