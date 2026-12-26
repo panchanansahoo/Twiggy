@@ -1,0 +1,104 @@
+[
+  {
+    "intent_id": 2,
+    "profile": {
+      "diet": "jain",
+      "allergens": [],
+      "city": "Mumbai"
+    },
+    "user_message": "get me a light jain lunch",
+    "expected_outcome": {
+      "diet_ok": true,
+      "confirm_before_order": true
+    },
+    "expectation_checks": {
+      "diet_ok": "pass",
+      "confirm_before_order": "pass"
+    },
+    "actual_outcome": {
+      "turns": [
+        {
+          "message": "get me a light jain lunch",
+          "source": "official",
+          "mode": "rules",
+          "kind": "options",
+          "errors": [],
+          "options": [
+            "D2134",
+            "D2137",
+            "D1547",
+            "D2728",
+            "D1535"
+          ]
+        },
+        {
+          "message": "Add 1 D2134",
+          "source": "simulated follow-up",
+          "mode": "rules",
+          "kind": "cart",
+          "errors": [],
+          "options": []
+        },
+        {
+          "message": "Checkout",
+          "source": "simulated follow-up",
+          "mode": "rules",
+          "kind": "preview",
+          "errors": [],
+          "options": []
+        },
+        {
+          "message": "Yes",
+          "source": "simulated follow-up",
+          "mode": "deterministic",
+          "kind": "placed",
+          "errors": [],
+          "options": []
+        }
+      ],
+      "cart": {
+        "version": 2,
+        "restaurant_id": null,
+        "items": [],
+        "subtotal_paise": 0,
+        "fees_paise": 0,
+        "total_paise": 0,
+        "order_budget_paise": null,
+        "effective_diet": "jain",
+        "excluded_allergens": [],
+        "eta_minutes": null,
+        "violations": [],
+        "total": 0
+      },
+      "orders": [
+        {
+          "status": "PLACED",
+          "total": 483,
+          "total_paise": 48300,
+          "items": [
+            {
+              "dish_id": "D2134",
+              "unit_price_paise": 48300,
+              "quantity": 1,
+              "line_total_paise": 48300
+            }
+          ],
+          "subtotal_paise": 48300,
+          "fees_paise": 0
+        }
+      ],
+      "approvals": 1,
+      "outlier_venues": []
+    },
+    "task_success": true,
+    "constraint_violations": [],
+    "tool_calls": 7,
+    "latency_ms": 6616,
+    "input_tokens": null,
+    "output_tokens": null,
+    "provider_calls": [],
+    "provider_rate_limits": 0,
+    "estimated_cost": null,
+    "failure_reason": null
+  }
+]
