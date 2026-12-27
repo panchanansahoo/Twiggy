@@ -38,9 +38,27 @@ services:
         sync: false
       - key: GENIE_PROVIDER
         value: groq
+      - key: GENIE_FALLBACK_PROVIDERS
+        value: "[]"
+      - key: CHAT_LIMIT_PER_MINUTE
+        value: "120"
+      - key: TRUSTED_PROXY_CIDRS
+        value: "[]"
       - key: GROQ_API_KEY
         sync: false
       - key: GEMINI_API_KEY
+        sync: false
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: MEMORY_EMBEDDING_PROVIDER
+        value: none
+      - key: MEMORY_VECTOR_STORE
+        value: none
+      - key: MEMORY_OWNER_HASH_SECRET
+        sync: false
+      - key: PINECONE_API_KEY
+        sync: false
+      - key: PINECONE_INDEX_HOST
         sync: false
       - key: ERROR_WEBHOOK_URL
         sync: false
