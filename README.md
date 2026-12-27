@@ -14,6 +14,31 @@ Safety-critical conversational food ordering platform with deterministic Commerc
 
 > **Simulation notice:** All orders, addresses (for evaluation users), delivery fees, and lifecycle timelines are synthetic. No real payments, charges, or physical deliveries occur.
 
+## Evaluator guide
+
+### Test logins
+
+Open [Genie](https://twiggy-genie-liart-six.vercel.app/genie) in a private window. The app creates a guest session automatically. No shared email, password or API key is required. Ask “What is in my cart?” to test the session even when kitchens are closed. For ordering, choose a city with [open restaurants](https://twiggy-genie-liart-six.vercel.app/explore). Mumbai has late-night venues until 02:00 IST.
+
+For a returning user, [create a test account](https://twiggy-genie-liart-six.vercel.app/signup) with your own test credentials and sign back in with them. For an external MCP client, use the [evaluation token instructions](#10-how-to-obtain-an-evaluation-token). Each token request creates a separate diner.
+
+### Feature status
+
+| Area | What evaluators can try |
+| --- | --- |
+| Live | Guest and account access, catalog search, Genie chat, cart edits, approved checkout, order tracking, groups, meal memory and 22 authenticated MCP tools |
+| Simulated | Payment, delivery and order state changes. Checkout never charges money or dispatches a courier. |
+| Conditional | Speech depends on browser and device support. Automated tests simulate speech. Hosted inference can fall back to rules. The deployed memory search uses lexical matching. |
+| Unavailable in the public UI | Password recovery and email verification require a delivery integration. |
+
+### AI usage log
+
+| Work | How AI was used | How the result was checked |
+| --- | --- | --- |
+| Development and testing | OpenAI Codex helped draft the [paired dialogue runner](evals/rehearsals/README.md), regression tests and [deployment checks](scripts/verify_deployment.py). | Tests compare tool calls, cart lines and persisted orders. The SDK check also verifies that the first high-value decision leaves order history empty. |
+| Agent behavior | LangGraph uses a configured model such as Groq or Gemini to interpret diner requests. Commerce independently checks eligibility, ownership, prices and approvals. | A model once treated “gluten free” as a cuisine. The [regression test](apps/backend/tests/agent/test_search_language.py) checks that this filter is rejected. The [evaluation archive](evals/results/README.md) preserves the failures and reruns. |
+| Submission review, 27 Dec 2026 | Codex checked the public deployment and drafted these evaluator notes. | Clean-browser guest chat and Safety Lab checks passed. A separate SDK run exercised all eight required tools and cancelled a simulated ₹2,040 Mumbai order after two approvals. |
+
 <a id="runtime-contract"></a>
 
 ## 1. Project overview
