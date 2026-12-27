@@ -10,8 +10,9 @@ flowchart LR
     Host["Group Host & Participants"] --> Web
     Evaluator["External Evaluator / MCP Client"] --> API["Twiggy Backend + /mcp (FastAPI)"]
     Web -->|Same-origin HttpOnly proxy| API
-    API <--> Provider["LLM Provider (Groq / Gemini)"]
+    API <--> Provider["LLM Provider (Groq / Gemini / OpenRouter / NVIDIA / Ollama)"]
     API <--> DB[("PostgreSQL 16 (Local / Supabase / Neon)")]
+    API <-.->|Optional semantic memory| Pinecone["Pinecone Inference & Serverless Vectors"]
     API -.->|Sanitized error hook| Monitor["HTTPS Error Webhook (optional)"]
     Worker["Order Lifecycle Worker"] <--> DB
 ```
@@ -21,7 +22,7 @@ flowchart LR
 ```mermaid
 flowchart TD
     subgraph Frontend["apps/web (Next.js App Router)"]
-        Pages["Pages: /, /explore, /genie, /groups, /cart, /checkout, /orders, /profile"]
+        Pages["Pages: /, /explore, /genie, /groups, /cart, /checkout, /orders, /profile, /trust, /status, /mcp-guide"]
         Voice["Web Speech API Controls (voice.tsx)"]
         Proxy["Allowlisted Proxy (/api/[...path]/route.ts)"]
         Pages --> Voice
@@ -30,7 +31,7 @@ flowchart TD
 
     subgraph Backend["apps/backend (FastAPI + ASGI)"]
         MW["CORS, Correlation ID, Rate Limits, Error Handler"]
-        REST["REST Routers: identity, discovery, cart, orders, tracking, chat, groups"]
+        REST["REST Routers: identity, discovery, cart, orders, tracking, chat, groups, memories, trust"]
         SSE["SSE Streams: chat/stream, orders/events, groups/events"]
         MCP["Streamable HTTP Server (/mcp, 22 tools)"]
         Agent["LangGraph Agent + Language Normalizer"]
@@ -48,7 +49,7 @@ flowchart TD
 
 ## 3. Database ER diagram
 
-Eleven Alembic revisions (`0001`–`0011`) manage 30 normalized application tables (31 total including `alembic_version`). Money is always stored as integer **paise**; internal PKs are UUIDs while catalog source IDs (`R001`, `D0001`) are preserved uniquely.
+Thirteen Alembic revisions (`0001`–`0013`) manage 33 RLS-protected tables (32 application tables plus `alembic_version`). Money is always stored as integer **paise**; internal PKs are UUIDs while catalog source IDs (`R001`, `D0001`) are preserved uniquely.
 
 ```mermaid
 erDiagram
@@ -72,6 +73,9 @@ erDiagram
     orders ||--o{ order_status_history : journals
     conversations ||--o{ messages : contains
     conversations ||--o{ tool_call_logs : audits
+    conversations ||--o| conversation_summaries : summarized_as
+    users ||--o{ user_memories : remembers
+    users ||--o{ conversation_summaries : owns
     group_orders ||--o{ group_members : has
     group_orders ||--o{ group_invites : issues
     group_orders ||--o{ group_cart_items : holds
@@ -180,7 +184,8 @@ stateDiagram-v2
 
 ## 9. Failure handling
 
-- **LLM timeout or outage:** bounded `GENIE_TIMEOUT_SECONDS` (default 8 s); falls back cleanly to deterministic rule mode and reports `PROVIDER_UNAVAILABLE`.
+- **LLM timeout or outage:** bounded `GENIE_TIMEOUT_SECONDS` (default 8 s); optional ordered `GENIE_FALLBACK_PROVIDERS` guarded by a shared closed→open→half-open `CircuitBreaker`, falling back cleanly to deterministic rule mode (`PROVIDER_UNAVAILABLE`).
+- **Embedding or vector store outage:** Pinecone Inference/Serverless and NVIDIA NIM clients use a shared DNS-pinned `PinnedJsonClient` (60 s resolution cache, bounded JSON, half-open `CircuitBreaker`) strictly outside DB locks; reads fall back to PostgreSQL lexical search, and the worker retries settled `pending`/`failed` rows.
 - **Lost placement response:** writes are never auto-retried by the agent (`OUTCOME_UNKNOWN`); clients recover exact outcomes via owner-scoped `checkout_requests` idempotency keys or order history.
 - **SSE disconnects & restarts:** chat streams release their thread claim and retire stale approvals on disconnect; order/group SSE clients reconnect cleanly using `Last-Event-ID` or current `version`; crashed turns expire after 90 s.
 - **Worker failures:** simulator batches run inside atomic transactions using `FOR UPDATE SKIP LOCKED`, rolling back cleanly on error and catching up from persisted deadlines on restart.
@@ -226,7 +231,8 @@ stateDiagram-v2
 | 084–085 | Submission rehearsal | Milder replacement through MCP and direct connections to the public API |
 | 086–087 | v1.0.0 (`0010`–`0011`) | Group checkout idempotency ledger (`group_checkout_requests`), single-use SHA-256 `account_tokens`, periodic eval TTL cleanup, optional ETA road factor |
 | 088 | Contest rehearsal | Separate paired language tests, live inference checks and observed order state from the 40 source cases |
-| 089 | v0.17.0 (`0013`) | Owner-scoped `user_memories` + `conversation_summaries` (RLS), optional NVIDIA NIM embeddings + Pinecone Serverless REST (shared namespace, HMAC `owner_hash`, zero PII metadata, out-of-lock calls, lexical fallback), confirmation-gated `apply_profile_preference`, recency/day/streak ranking with `reasons` |
+| 089 | v0.17.0 (`0012`–`0013`) | Pinned `search_path` on `reject_manual_history()` (`0012`), nonce CSP, webhook DNS pinning, session cap (`20`), owner-scoped `user_memories` + `conversation_summaries` (RLS, `0013`), optional Pinecone Inference/Serverless + NVIDIA NIM embeddings (shared namespace, HMAC `owner_hash`, zero PII metadata, out-of-lock calls, lexical fallback), confirmation-gated `apply_profile_preference`, 22 MCP tools, recency/day/streak ranking with `reasons` |
+| 090 | Audit hardening | `Chennai` parity in `memory_parser`, multilingual soft-memory safety terms, `UserProfile`-locked 200-row LRU pruning, newest-first summary tie-break, standalone worker Pinecone cleanup & pending-vector retry sweep, shared half-open `CircuitBreaker` + DNS-cached `PinnedJsonClient`, optional `MEMORY_OWNER_HASH_SECRET`, and proxy `499 REQUEST_ABORTED` distinction |
 
 ### 084. Resolve a milder replacement in two steps
 

@@ -6,7 +6,7 @@ Status is recorded honestly against verified evidence in this workspace. Uncheck
 
 - [x] `POST /api/eval/token` returns `{"token":"..."}` and creates a fresh isolated user per valid request.
 - [x] Authenticated remote Streamable HTTP MCP server at exact `/mcp` path (no redirect, no HTML login page).
-- [x] All 8 mandatory MCP tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) plus 4 cart edits, 3 preference/history reads, and 1 atomic meal add (16 tools total).
+- [x] All 8 mandatory MCP tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) plus 4 cart edits, 3 preference/history reads, 1 atomic meal add, and 6 intelligent-memory tools (22 tools total).
 - [x] Single Commerce service and policy layer shared across REST, MCP, and Genie LangGraph agent.
 - [x] Preserved source IDs (`R001`–`R120`, `D0001`–`D3000`), integer paise arithmetic, and read-only `twiggy_genie_v1/` integrity.
 - [x] Deterministic diet, allergen, completeness, budget (fee-inclusive), ETA, and opening-hours checks (including PostgreSQL placement trigger).
@@ -37,13 +37,13 @@ Status is recorded honestly against verified evidence in this workspace. Uncheck
 ## Completed cloud & repo milestones
 
 - [x] **Public GitHub repository verified:** `https://github.com/panchanansahoo/Twiggy` (`private: false`, created `2026-12-26T14:15:47Z`, branch `main`). Confirm timestamp against your assessment unlock time.
-- [x] **Supabase PostgreSQL provisioned, migrated & seeded:** `twiggy-genie-sg` (`hueokkbnulnkwyqqtruw`, `ap-southeast-1` Singapore, PostgreSQL 17.12, `ACTIVE_HEALTHY`; prior Mumbai project `lkhmnyfszvdoyxqmoiao` paused). All migrations `0001`–`0011` applied (`alembic_version='0011'`), RLS enabled across all 31 tables (`get_advisors`: 0 WARN/ERROR), and catalog seeded (`120` restaurants, `3,000` dishes, `6` cities).
+- [x] **Supabase PostgreSQL provisioned, migrated & seeded:** `twiggy-genie-sg` (`hueokkbnulnkwyqqtruw`, `ap-southeast-1` Singapore, PostgreSQL 17.12, `ACTIVE_HEALTHY`; prior Mumbai project `lkhmnyfszvdoyxqmoiao` paused). Migrations `0001`–`0013` applied (`alembic_version='0013'`), RLS enabled across all 33 tables (`get_advisors`: 0 WARN/ERROR), and catalog seeded (`120` restaurants, `3,000` dishes, `6` cities).
 - [x] [Vercel web application](https://twiggy-genie-liart-six.vercel.app) deployed from the public GitHub repository. The [MCP guide](https://twiggy-genie-liart-six.vercel.app/mcp-guide) renders the external API host.
 - [x] [Render API](https://twiggy-genie-api-eqlf.onrender.com/ready) on the Free plan. The initial Groq check on `f95566e` reported 16 typed tools, provider mode, owner isolation and one simulated Mumbai order placed, tracked and cancelled. See [progress](../PROGRESS.md) for later checks.
 
 ## 27 December release verification
 
-- [x] [Release ccde6d4](https://github.com/panchanansahoo/Twiggy/commit/ccde6d401b826f715cac5ad9f24f498c0f4fc282) deployed to Vercel and Render. No schema migration beyond 0011.
+- [x] [Release ccde6d4](https://github.com/panchanansahoo/Twiggy/commit/ccde6d401b826f715cac5ad9f24f498c0f4fc282) deployed to Vercel and Render (earlier snapshot prior to `0012`–`0013`; see [progress](../PROGRESS.md) for current `0013` live deploy).
 - [x] The [public web app](https://twiggy-genie-liart-six.vercel.app), Genie, Groups, Safety Lab and MCP guide all returned 200. The deployed Lab showed 53/53 saved regressions, one approval at ₹2,000 and two at ₹2,001.
 - [x] All nine hosted Playwright checks passed across group invitations, two browser sessions, simulated speech and the Safety Lab. The two-owner group API rehearsal separately verified both diners' edits, denied participant locking, recovered one receipt on retry and cancelled the simulated order.
 - [x] On the public API after 10 AM, a Groq turn returned options, all eight required MCP tools succeeded and the synthetic Bengaluru order was cancelled.
