@@ -6,6 +6,7 @@ or tool audit history.
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from uuid import UUID
 
 from sqlalchemy import delete, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +25,7 @@ class CleanupCounts:
     auth_sessions: int
     account_tokens: int
     eval_users: int
+    deleted_eval_owners: tuple[UUID, ...] = ()
 
 
 def _rowcount(result: object) -> int:
@@ -122,10 +124,14 @@ async def cleanup_expired_state(
         await db.execute(delete(Address).where(Address.user_id.in_(candidate_users)))
         user_result = await db.execute(delete(User).where(User.id.in_(candidate_users)))
         deleted_users = _rowcount(user_result)
+        deleted_owners = tuple(candidate_users)
+    else:
+        deleted_owners = ()
 
     return CleanupCounts(
         rate_windows=_rowcount(rate_result),
         auth_sessions=deleted_sessions,
         account_tokens=deleted_tokens,
         eval_users=deleted_users,
+        deleted_eval_owners=deleted_owners,
     )

@@ -71,6 +71,22 @@ async def call(
     return body
 
 
+def _has_schema_title(node: object) -> bool:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "title":
+                return True
+            if key in ("properties", "$defs") and isinstance(value, dict):
+                # Property names like ConversationSummaryView.title are data fields, not metadata.
+                if any(_has_schema_title(spec) for spec in value.values()):
+                    return True
+            elif _has_schema_title(value):
+                return True
+    elif isinstance(node, list):
+        return any(_has_schema_title(item) for item in node)
+    return False
+
+
 async def test_sdk_end_to_end(url: str, log_stream: StringIO) -> None:
     token = await issue(url)
     async with connected(url, token) as (client, http):
@@ -80,8 +96,8 @@ async def test_sdk_end_to_end(url: str, log_stream: StringIO) -> None:
             assert tool.description and tool.inputSchema["additionalProperties"] is False
             assert "user_id" not in tool.inputSchema["properties"]
             assert tool.outputSchema and tool.outputSchema["type"] == "object"
-            assert "title" not in json.dumps(tool.inputSchema)
-            assert "title" not in json.dumps(tool.outputSchema)
+            assert not _has_schema_title(tool.inputSchema)
+            assert not _has_schema_title(tool.outputSchema)
         assert "confirmation_id" in tools["place_order"].inputSchema["required"]
         assert tools["preview_order"].meta == {"ui": {"visibility": ["app"]}}
         assert tools["place_order"].meta == {"ui": {"visibility": ["app"]}}

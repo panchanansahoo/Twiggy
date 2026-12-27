@@ -15,6 +15,18 @@ from app.agent.mcp_client import MCPClient
 from app.guardrails.errors import Code
 from app.schemas.cart import CartView
 from app.schemas.mcp_catalog import MenuResult, SearchResult
+from app.schemas.memory import (
+    ApplyProfileResult,
+    ForgetInput,
+    ForgetResult,
+    MemoryListResult,
+    MemoryQuery,
+    MemoryView,
+    ProfileUpdateProposal,
+    RememberInput,
+    SummaryListQuery,
+    SummaryListResult,
+)
 from app.schemas.orders import PlaceResult, Preview
 from app.schemas.preferences import AcceptUsual, History, Preferences, Suggestion, UsualQuery
 from app.schemas.tracking import Tracking
@@ -27,6 +39,8 @@ READS = {
     "get_order_history",
     "get_preferences",
     "get_usual_order",
+    "recall_memories",
+    "get_conversation_summaries",
 }
 CART_WRITES = {
     "add_to_cart",
@@ -118,6 +132,38 @@ class Executor:
 
     async def history(self) -> History:
         return await self._invoke("get_order_history", {"limit": 5}, History)
+
+    async def recall_memories(self, query: MemoryQuery) -> MemoryListResult:
+        return await self._invoke(
+            "recall_memories", query.model_dump(mode="json", exclude_none=True), MemoryListResult
+        )
+
+    async def remember_memory(self, data: RememberInput) -> MemoryView:
+        return await self._invoke(
+            "remember_memory", data.model_dump(mode="json", exclude_none=True), MemoryView
+        )
+
+    async def forget_memory(self, data: ForgetInput) -> ForgetResult:
+        return await self._invoke(
+            "forget_memory", data.model_dump(mode="json", exclude_none=True), ForgetResult
+        )
+
+    async def clear_all_memories(self) -> ForgetResult:
+        return await self._invoke("clear_all_memories", {"confirm": True}, ForgetResult)
+
+    async def apply_profile_preference(self, proposal: ProfileUpdateProposal) -> ApplyProfileResult:
+        return await self._invoke(
+            "apply_profile_preference",
+            proposal.model_dump(mode="json", exclude_none=True),
+            ApplyProfileResult,
+        )
+
+    async def conversation_summaries(self, query: SummaryListQuery) -> SummaryListResult:
+        return await self._invoke(
+            "get_conversation_summaries",
+            query.model_dump(mode="json", exclude_none=True),
+            SummaryListResult,
+        )
 
     async def accept_meal(self, request: AcceptUsual) -> CartView:
         cart = await self._invoke("add_usual_to_cart", request.model_dump(mode="json"), CartView)

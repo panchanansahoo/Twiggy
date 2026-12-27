@@ -49,9 +49,10 @@ def options(choices: list[Choice]) -> str:
     result = []
     for i, d in enumerate(choices, 1):
         eta = f"{d.eta_minutes} min" if d.eta_minutes is not None else "ETA unknown"
+        why = " · " + " / ".join(clean_display(r) for r in d.reasons[:2]) if d.reasons else ""
         result.append(
             f"{i}. {clean_display(d.name)} at {clean_display(d.restaurant)} · "
-            f"{money(d.price_paise)} · spice {d.spice_level}/5 · {eta}"
+            f"{money(d.price_paise)} · spice {d.spice_level}/5 · {eta}{why}"
         )
     return "\n".join(result)
 

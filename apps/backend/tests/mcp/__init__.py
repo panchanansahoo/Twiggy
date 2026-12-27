@@ -17,4 +17,10 @@ TOOLS = {
     "get_usual_order",
     "get_preferences",
     "add_usual_to_cart",
+    "recall_memories",
+    "remember_memory",
+    "forget_memory",
+    "clear_all_memories",
+    "apply_profile_preference",
+    "get_conversation_summaries",
 }

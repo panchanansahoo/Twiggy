@@ -16,7 +16,9 @@ from app.core.observability import logger
 from app.db.session import Database
 from app.guardrails.errors import Code, Denied
 from app.mcp_server import cart, catalog, orders
+from app.mcp_server import memories as mem_tools
 from app.mcp_server import preferences as memory
+from app.schemas import memory as mem_schema
 from app.schemas import preferences as pref
 from app.schemas.cart import AddItem, CartView
 from app.schemas.mcp_catalog import MenuResult, SearchResult
@@ -112,6 +114,49 @@ def specifications() -> tuple[Tool, ...]:
             CartView,
             "Trusted UI only. After consent, add a freshly revalidated meal to an empty cart.",
             private=True,
+        ),
+        tool(
+            mem_tools.recall_memories,
+            mem_schema.MemoryQuery,
+            mem_schema.MemoryListResult,
+            "Read owner-scoped soft preference notes and sanitized recent thread summaries.",
+            read=True,
+        ),
+        tool(
+            mem_tools.remember_memory,
+            mem_schema.RememberInput,
+            mem_schema.MemoryView,
+            "Save a non-safety soft preference note. Rejects diet, allergen, and budget terms.",
+        ),
+        tool(
+            mem_tools.forget_memory,
+            mem_schema.ForgetInput,
+            mem_schema.ForgetResult,
+            "Delete a matching soft preference note for the authenticated owner.",
+            destructive=True,
+        ),
+        tool(
+            mem_tools.clear_all_memories,
+            mem_schema.ClearMemoriesInput,
+            mem_schema.ForgetResult,
+            "Trusted UI only. Wipe all soft memories, thread summaries, and reset inference.",
+            destructive=True,
+            private=True,
+        ),
+        tool(
+            mem_tools.apply_profile_preference,
+            mem_schema.ProfileUpdateProposal,
+            mem_schema.ApplyProfileResult,
+            "Trusted UI only. Apply a confirmed permanent Profile safety update.",
+            destructive=True,
+            private=True,
+        ),
+        tool(
+            mem_tools.get_conversation_summaries,
+            mem_schema.SummaryListQuery,
+            mem_schema.SummaryListResult,
+            "Read recent sanitized conversation summaries for cross-thread continuity.",
+            read=True,
         ),
         tool(
             catalog.search_restaurants,
@@ -216,7 +261,16 @@ def response(payload: dict[str, Any], *, failed: bool = False) -> types.CallTool
     )
 
 
-READ_ONLY_TOOLS = frozenset({"search_restaurants", "get_menu", "view_cart", "get_order_history"})
+READ_ONLY_TOOLS = frozenset(
+    {
+        "search_restaurants",
+        "get_menu",
+        "view_cart",
+        "get_order_history",
+        "recall_memories",
+        "get_conversation_summaries",
+    }
+)
 
 
 def register_tools(server: Server[Any, Request]) -> None:
@@ -249,7 +303,15 @@ def register_tools(server: Server[Any, Request]) -> None:
             database: Database = state.database
             maker = database.autocommit_sessions if name in READ_ONLY_TOOLS else database.sessions
             async with maker() as db:
-                service = CartService(db, request.state.principal, state.settings, state.cart_clock)
+                service = CartService(
+                    db,
+                    request.state.principal,
+                    state.settings,
+                    state.cart_clock,
+                    embedder=state.memory_embedder,
+                    vector_store=state.memory_vectors,
+                    passwords=state.passwords,
+                )
                 result = await entry.execute(service, arguments)
                 outcome = "OK"
                 return response(result.model_dump(mode="json"))

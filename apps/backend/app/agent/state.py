@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.cart import CartView
+from app.schemas.memory import ProfileUpdateProposal
 from app.schemas.preferences import AcceptUsual
 
 
@@ -23,6 +24,7 @@ class Choice(BaseModel):
     veg_type: str
     jain_friendly: bool
     allergens: list[str]
+    reasons: list[str] = Field(default_factory=list)
 
 
 class Constraints(BaseModel):
@@ -50,6 +52,15 @@ class PendingMeal(BaseModel):
     request: AcceptUsual
 
 
+class PendingProfileUpdate(BaseModel):
+    message_id: UUID
+    update: ProfileUpdateProposal
+
+
+class PendingForgetAll(BaseModel):
+    message_id: UUID
+
+
 class Memory(BaseModel):
     language: str = "en"
     model_config = ConfigDict(extra="forbid")
@@ -70,6 +81,8 @@ class Memory(BaseModel):
     cart_snapshot: CartView | None = None
     pending_clarification: str | None = None
     pending_meal: PendingMeal | None = None
+    pending_profile_update: PendingProfileUpdate | None = None
+    pending_forget_all: PendingForgetAll | None = None
     pending_quantity: int | None = None
     pending_confirmation: UUID | None = None  # public assistant message ID only
     confirmation_expiry: datetime | None = None

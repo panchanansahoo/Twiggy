@@ -12,6 +12,7 @@ from httpx import ASGITransport, AsyncClient
 from app.api.trust import SAFETY_MANIFEST
 from app.core.config import Settings
 from app.main import create_app
+from app.mcp_server.tools import specifications
 from app.models.catalog import City, Dish, Restaurant
 from app.repositories.discovery import Customer, Item, Venue
 from app.schemas.discovery import SearchFilters
@@ -248,7 +249,7 @@ async def test_trust_summary_real_postgres() -> None:
             assert body["cities"] == 6
             assert body["restaurants"] == 120
             assert body["dishes"] == 3000
-            assert body["mcp_tool_count"] == 16
+            assert body["mcp_tool_count"] == len(specifications()) == 22
             assert body["high_value_threshold_paise"] == 200_000
             cases = json.loads(SAFETY_MANIFEST.read_text(encoding="utf-8"))["cases"]
             assert body["safety_cases_total"] == len(cases) > 0

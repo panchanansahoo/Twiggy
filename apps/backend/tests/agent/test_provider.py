@@ -58,6 +58,10 @@ def test_default_models_and_override(settings: Settings) -> None:
     assert ToolModel(ollama).model == "qwen3:4b-instruct-2507-q4_K_M"
     assert ToolModel(ollama).url == "http://127.0.0.1:11434/v1/chat/completions"
 
+    nvidia = settings.model_copy(update={"genie_provider": "nvidia", "genie_model": ""})
+    assert ToolModel(nvidia).model == "qwen/qwen4-35b-a3b"
+    assert ToolModel(nvidia).url == "https://integrate.api.nvidia.com/v1/chat/completions"
+
 
 def test_proposal_schema_omits_redundant_titles() -> None:
     assert "title" not in json.dumps(_PROPOSAL_SCHEMA)

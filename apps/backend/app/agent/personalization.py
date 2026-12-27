@@ -19,7 +19,9 @@ def meal(text: str) -> Meal | None:
 
 
 def recommend(text: str) -> bool:
-    return bool(re.search(r"\b(?:recommend|suggest|for me|like last time)\b", text))
+    return bool(
+        re.search(r"\b(?:recommend|suggest|for me|like last time|favou?rite|personalized)\b", text)
+    )
 
 
 async def respond(m: Memory, text: str, tools: Executor, prompt: UUID) -> tuple[str, str] | None:

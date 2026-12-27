@@ -9,11 +9,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.observability import logger
+from app.integrations.vector_store import PineconeStore
 from app.services.cleanup import cleanup_expired_state
 from app.services.lifecycle import advance_batch
 
 
-async def simulate(sessions: async_sessionmaker[AsyncSession], settings: Settings) -> None:
+async def simulate(
+    sessions: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    vector_store: PineconeStore | None = None,
+) -> None:
     # Delay the first pass past startup so short-lived tests stay quiet, while
     # still running on instances that restart frequently before a full interval.
     next_cleanup = monotonic() + min(60.0, settings.eval_cleanup_interval_seconds)
@@ -32,6 +37,9 @@ async def simulate(sessions: async_sessionmaker[AsyncSession], settings: Setting
             try:
                 async with sessions.begin() as db:
                     counts = await cleanup_expired_state(db, settings)
+                if vector_store is not None and vector_store.enabled and counts.deleted_eval_owners:
+                    for owner in counts.deleted_eval_owners:
+                        await vector_store.delete_owner(owner)
                 if (
                     counts.eval_users
                     or counts.auth_sessions
@@ -54,13 +62,15 @@ async def simulate(sessions: async_sessionmaker[AsyncSession], settings: Setting
 
 @asynccontextmanager
 async def scheduler(
-    sessions: async_sessionmaker[AsyncSession], settings: Settings
+    sessions: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    vector_store: PineconeStore | None = None,
 ) -> AsyncIterator[None]:
     if not settings.order_worker_enabled:
         yield
         return
     async with asyncio.TaskGroup() as tasks:
-        task = tasks.create_task(simulate(sessions, settings), name="order-simulator")
+        task = tasks.create_task(simulate(sessions, settings, vector_store), name="order-simulator")
         try:
             yield
         finally:

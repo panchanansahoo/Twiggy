@@ -97,7 +97,7 @@ async def wait_ready(public: httpx.AsyncClient, *, delay: float = 5) -> None:
 def require_inference(answer: dict[str, Any]) -> None:
     metrics = answer["metrics"]
     check(
-        metrics["mode"] in {"groq", "gemini", "openrouter", "ollama"}
+        metrics["mode"] in {"groq", "gemini", "openrouter", "ollama", "nvidia"}
         and metrics["input_tokens"] > 0
         and not answer["errors"],
         "no verified model use. Check provider quota and configuration before the demo",

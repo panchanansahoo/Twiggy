@@ -231,6 +231,9 @@ for (const expired of [false, true]) {
       await page.route("**/api/conversations", (route) =>
         route.fulfill({ json: [] }),
       );
+      await page.route("**/api/conversations/summaries*", (route) =>
+        route.fulfill({ json: { summaries: [], vector_mode: "lexical" } }),
+      );
       const requests: object[] = [];
       await page.route("**/api/chat/stream", (route) => {
         const i = requests.push(route.request().postDataJSON()) - 1;

@@ -20,6 +20,7 @@ from app.agent import (
     constraints,
     language,
     localized,
+    memory_parser,
     personalization,
     planner,
     prompts,
@@ -28,10 +29,18 @@ from app.agent import (
 from app.agent.clarification import Ask
 from app.agent.confirmation import Approval, Incoming, Vault
 from app.agent.provider import CircuitOpenError, Proposal, Provider
-from app.agent.state import Choice, Memory, Metrics, Reply
+from app.agent.state import (
+    Choice,
+    Memory,
+    Metrics,
+    PendingForgetAll,
+    PendingProfileUpdate,
+    Reply,
+)
 from app.agent.tool_executor import Executor, Failure
 from app.core.observability import logger
 from app.guardrails import diet
+from app.schemas.memory import ForgetInput, MemoryQuery
 from app.schemas.orders import Challenge, Declined, Receipt
 
 
@@ -101,7 +110,8 @@ async def understand(s: State, runtime: Runtime[Turn]) -> State:
     parsed = language.parse(t.incoming.text, t.incoming.language, m.language)
     m.language = parsed.language
     t.text = parsed.text
-    # A reviewed transcript can request a preview, never respond to it.
+    # A reviewed transcript can request a preview or soft note, never approve
+    # checkout, meal additions, permanent Profile updates, or full memory wipes.
     if t.incoming.input_mode == "voice" and (
         t.incoming.reply_to
         or Incoming(
@@ -114,8 +124,79 @@ async def understand(s: State, runtime: Runtime[Turn]) -> State:
         == "approve"
     ):
         m.pending_meal = None
+        m.pending_profile_update = None
+        m.pending_forget_all = None
         m.detected_intent = "clarify"
         raise Ask("Please request a new review and use its confirmation button.")
+    if m.pending_profile_update:
+        pending_prof = m.pending_profile_update
+        m.pending_profile_update = None
+        if t.incoming.decision:
+            t.vault.reset(m)
+            m.pending_clarification = None
+            if t.incoming.decision == "decline":
+                return State(
+                    memory=m,
+                    route="respond",
+                    kind="declined",
+                    message="Kept your current Profile unchanged.",
+                )
+            if t.incoming.reply_to != pending_prof.message_id:
+                raise Ask("Please repeat which Profile setting you want to save.")
+            m.detected_intent = "profile_update"
+            saved = await t.tools.apply_profile_preference(pending_prof.update)
+            parts = []
+            if saved.changed_fields:
+                parts.append(
+                    "Updated Profile: "
+                    + ", ".join(saved.changed_fields)
+                    + f" (diet {saved.diet}, city {saved.city}"
+                    + (f", budget ₹{saved.budget:,}" if saved.budget is not None else "")
+                    + (
+                        f", allergens {', '.join(saved.allergens)}"
+                        if saved.allergens
+                        else ", no allergens"
+                    )
+                    + ")."
+                )
+            else:
+                parts.append("Your Profile already matched those settings.")
+            return State(
+                memory=m,
+                route="respond",
+                kind="profile_updated",
+                data=saved.model_dump(mode="json"),
+                message=" ".join(parts),
+            )
+    if m.pending_forget_all:
+        pending_wipe = m.pending_forget_all
+        m.pending_forget_all = None
+        if t.incoming.decision:
+            t.vault.reset(m)
+            m.pending_clarification = None
+            if t.incoming.decision == "decline":
+                return State(
+                    memory=m,
+                    route="respond",
+                    kind="declined",
+                    message="Kept your saved memories.",
+                )
+            if t.incoming.reply_to != pending_wipe.message_id:
+                raise Ask("Please confirm again if you want to erase all saved memories.")
+            m.detected_intent = "forget_all"
+            wiped = await t.tools.clear_all_memories()
+            m.pending_meal = None
+            m.candidate_dishes = []
+            m.preferred_cuisine = None
+            m.preferred_spice_level = None
+            return State(
+                memory=m,
+                route="respond",
+                kind="memory_cleared",
+                data={"deleted_count": wiped.deleted_count},
+                message="Cleared your saved memories and chat summaries. "
+                "Your Profile settings and receipts remain intact.",
+            )
     if m.pending_clarification == "other_options":
         raw_reply = unicodedata.normalize("NFC", t.incoming.text.strip().casefold().rstrip(".!।"))
         if _ALT_NO.fullmatch(raw_reply) and not t.incoming.reply_to:
@@ -199,6 +280,123 @@ async def understand(s: State, runtime: Runtime[Turn]) -> State:
     t.vault.reset(m)
     if t.incoming.text == "[credential removed]":
         raise Failure("SENSITIVE_INPUT")
+    mem_cmd = memory_parser.detect_command(t.incoming.text, conversation_id=m.conversation_id)
+    if mem_cmd is not None:
+        t.metrics.mode = "deterministic"
+        m.detected_intent = mem_cmd.kind
+        m.pending_meal = None
+        if mem_cmd.kind == "forget_all":
+            m.pending_forget_all = PendingForgetAll(message_id=t.response_id)
+            m.pending_clarification = "forget_all"
+            return State(
+                memory=m,
+                route="respond",
+                kind="forget_all",
+                message="Erase all remembered notes, auto-learned signals, and chat summaries? "
+                "Your Profile safety settings and order receipts will stay.",
+                data={"action": "forget_all"},
+            )
+        if mem_cmd.kind == "remember_profile" and mem_cmd.profile_update is not None:
+            upd = mem_cmd.profile_update
+            # Immediately tighten current-turn constraints (never silently loosen).
+            if not upd.remove_allergens and not upd.clear_budget:
+                constraints.merge(m, t.text)
+            m.pending_profile_update = PendingProfileUpdate(message_id=t.response_id, update=upd)
+            m.pending_clarification = "profile_save"
+            desc = []
+            if upd.diet:
+                desc.append(f"diet → {upd.diet}")
+            if upd.add_allergens:
+                desc.append(f"add allergens → {', '.join(upd.add_allergens)}")
+            if upd.remove_allergens:
+                desc.append(f"remove allergens → {', '.join(upd.remove_allergens)}")
+            if upd.clear_budget:
+                desc.append("clear budget")
+            elif upd.budget is not None:
+                desc.append(f"budget → ₹{upd.budget:,}")
+            if upd.city:
+                desc.append(f"city → {upd.city}")
+            summary = "; ".join(desc)
+            warn = (
+                "Warning: this may loosen your permanent safety settings. "
+                if upd.loosens_safety
+                else ""
+            )
+            return State(
+                memory=m,
+                route="respond",
+                kind="profile_save",
+                message=f"{warn}Save to your permanent Profile ({summary})?",
+                data={"profile_update": upd.model_dump(mode="json")},
+            )
+        if mem_cmd.kind == "remember_soft" and mem_cmd.remember is not None:
+            saved_mem = await t.tools.remember_memory(mem_cmd.remember)
+            return State(
+                memory=m,
+                route="respond",
+                kind="memory_saved",
+                message=f"Saved to memory: {streaming.clean_display(saved_mem.display_text)}.",
+                data={"memory": saved_mem.model_dump(mode="json")},
+            )
+        if mem_cmd.kind == "forget":
+            forgotten = await t.tools.forget_memory(ForgetInput(query=mem_cmd.query))
+            if forgotten.ambiguous_matches:
+                lines = [
+                    f"{i}. {streaming.clean_display(item.display_text)}"
+                    for i, item in enumerate(forgotten.ambiguous_matches, 1)
+                ]
+                raise Ask("Which memory should I forget?\n" + "\n".join(lines), "forget")
+            if forgotten.deleted_count == 0:
+                return State(
+                    memory=m,
+                    route="respond",
+                    kind="memory_deleted",
+                    message=f"I couldn't find a saved memory matching “{mem_cmd.query}”.",
+                    data=forgotten.model_dump(mode="json"),
+                )
+            removed = ", ".join(streaming.clean_display(x) for x in forgotten.deleted_texts)
+            return State(
+                memory=m,
+                route="respond",
+                kind="memory_deleted",
+                message=f"Forgot: {removed}.",
+                data=forgotten.model_dump(mode="json"),
+            )
+        if mem_cmd.kind == "recall":
+            recalled = await t.tools.recall_memories(
+                MemoryQuery(query=mem_cmd.query or None, limit=12)
+            )
+            sections: list[str] = []
+            if recalled.memories:
+                sections.append(
+                    "Remembered preferences:\n"
+                    + "\n".join(
+                        f"- {streaming.clean_display(item.display_text)}"
+                        + (" (auto-learned)" if item.source == "inferred" else "")
+                        for item in recalled.memories
+                    )
+                )
+            if recalled.summaries:
+                sections.append(
+                    "Recent chats:\n"
+                    + "\n".join(
+                        f"- {streaming.clean_display(s.title)}: "
+                        f"{streaming.clean_display(s.summary_text)}"
+                        for s in recalled.summaries[:3]
+                    )
+                )
+            body_text = (
+                "\n\n".join(sections)
+                if sections
+                else "I don't have any saved notes or prior chat summaries yet."
+            )
+            return State(
+                memory=m,
+                route="respond",
+                kind="memories",
+                message=body_text,
+                data=recalled.model_dump(mode="json"),
+            )
     if (
         t.provider
         and not planner.is_blocked_instruction(t.text)

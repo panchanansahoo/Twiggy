@@ -22,6 +22,12 @@ const actions: Record<string, string> = {
   get_order_history: "Reading your order history",
   get_usual_order: "Checking current prices and availability",
   add_usual_to_cart: "Adding your meal",
+  recall_memories: "Checking your remembered preferences",
+  remember_memory: "Saving your preference",
+  forget_memory: "Removing a remembered note",
+  clear_all_memories: "Clearing saved memories",
+  apply_profile_preference: "Updating your Profile",
+  get_conversation_summaries: "Checking recent chats",
   preview_order: "Preparing order preview",
   place_order: "Processing your decision",
   track_order: "Tracking your order",
@@ -209,6 +215,18 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
                     {i + 1}. {dish.name}
                   </strong>
                   <Diet dish={dish} />
+                  {!!dish.reasons?.length && (
+                    <p className="mt-1 flex flex-wrap gap-1">
+                      {dish.reasons.slice(0, 2).map((reason) => (
+                        <span
+                          key={reason}
+                          className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900"
+                        >
+                          {reason}
+                        </span>
+                      ))}
+                    </p>
+                  )}
                   <p className="fine">
                     {t("Spice", "तीखापन", "Mirch", "ঝাল")} {dish.spice_level}/5
                     {dish.allergens?.length
@@ -234,6 +252,50 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
               </li>
             ))}
           </ol>
+        </div>
+      ) : info?.kind === "profile_save" ? (
+        <div className="decision">
+          <h3>
+            <ShieldCheck size={20} />
+            {data?.profile_update?.loosens_safety
+              ? "Confirm permanent safety change"
+              : "Save to permanent Profile?"}
+          </h3>
+          {data?.profile_update?.loosens_safety && (
+            <Notice>
+              This may loosen your saved safety settings. Only confirm if you
+              meant to change your permanent Profile.
+            </Notice>
+          )}
+          <p className="whitespace-pre-wrap">{entry.message}</p>
+          {active && (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => respond("No")}>
+                Keep current Profile
+              </Button>
+              <Button onClick={() => respond("Yes")}>
+                {data?.profile_update?.loosens_safety
+                  ? "Confirm permanent change"
+                  : "Save to Profile"}
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : info?.kind === "forget_all" ? (
+        <div className="decision">
+          <h3>
+            <TriangleAlert size={20} />
+            Erase all saved memories?
+          </h3>
+          <p className="whitespace-pre-wrap">{entry.message}</p>
+          {active && (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => respond("No")}>
+                Keep memories
+              </Button>
+              <Button onClick={() => respond("Yes")}>Erase all memory</Button>
+            </div>
+          )}
         </div>
       ) : info?.kind === "usual" ? (
         <div className="space-y-3">

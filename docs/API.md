@@ -1,6 +1,6 @@
 # Twiggy Genie API · v0.14.0
 
-[Meal preferences](PREFERENCES.md#control-and-privacy) use authenticated `GET /api/preferences`, `PATCH /api/preferences` and `DELETE /api/preferences/inferred`. Changes affect the caller only.
+[Meal preferences](PREFERENCES.md#control-and-privacy) use authenticated `GET /api/preferences`, `PATCH /api/preferences` and `DELETE /api/preferences/inferred` (which also clears inferred soft memory notes). [Intelligent memory](PREFERENCES.md#rest-and-mcp-additions) adds `GET/POST /api/memories`, `PATCH/DELETE /api/memories/{id}`, `DELETE /api/memories?confirm=true`, `GET /api/conversations/summaries` and `DELETE /api/conversations/{id}/summary`. Changes affect the caller only.
 
 The [web interface](WEB.md) uses a same-origin proxy on port 3000. Public clients continue to call FastAPI on port 8000 directly. [Chat](GENIE.md#http-contract) supports JSON and opt-in NDJSON. Use [authenticated SSE](STREAMING.md) at `POST /api/chat/stream` for live activity and committed replies.
 

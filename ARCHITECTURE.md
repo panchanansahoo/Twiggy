@@ -226,6 +226,7 @@ stateDiagram-v2
 | 084–085 | Submission rehearsal | Milder replacement through MCP and direct connections to the public API |
 | 086–087 | v1.0.0 (`0010`–`0011`) | Group checkout idempotency ledger (`group_checkout_requests`), single-use SHA-256 `account_tokens`, periodic eval TTL cleanup, optional ETA road factor |
 | 088 | Contest rehearsal | Separate paired language tests, live inference checks and observed order state from the 40 source cases |
+| 089 | v0.17.0 (`0013`) | Owner-scoped `user_memories` + `conversation_summaries` (RLS), optional NVIDIA NIM embeddings + Pinecone Serverless REST (shared namespace, HMAC `owner_hash`, zero PII metadata, out-of-lock calls, lexical fallback), confirmation-gated `apply_profile_preference`, recency/day/streak ranking with `reasons` |
 
 ### 084. Resolve a milder replacement in two steps
 

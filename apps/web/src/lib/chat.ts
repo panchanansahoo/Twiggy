@@ -6,16 +6,37 @@ export type Preview = Omit<Review, "confirmation_id"> & {
   cart_version: number;
 };
 export type Tool = { name: string; outcome: string; duration_ms: number };
+export type ProfileUpdate = {
+  diet?: string | null;
+  add_allergens?: string[];
+  remove_allergens?: string[];
+  budget?: number | null;
+  clear_budget?: boolean;
+  city?: string | null;
+  loosens_safety?: boolean;
+};
+export type ConversationSummary = {
+  conversation_id: string;
+  title: string;
+  summary_text: string;
+  last_intent: string;
+  last_cuisine?: string | null;
+  last_restaurant_id?: string | null;
+  last_restaurant_name?: string | null;
+  updated_at: string;
+};
 type Payload = {
   language?: string;
   kind: string;
   data: {
-    dishes?: (Dish & { dish_id: string })[];
+    dishes?: (Dish & { dish_id: string; reasons?: string[] })[];
     replacement_for?: string;
     order_id?: string;
     expires_at?: string;
     total_paise?: number;
     cart_version?: number;
+    profile_update?: ProfileUpdate;
+    action?: string;
   };
   metrics: { mode: string; tool_calls: number };
 };

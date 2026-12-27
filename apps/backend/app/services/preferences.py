@@ -8,10 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.catalog import Cuisine, Dish, Restaurant
 from app.models.commerce import Order, OrderItem
+from app.models.memory import UserMemory
 from app.schemas.preferences import (
     History,
     HistoryQuery,
     Meal,
+    MemoryHint,
     PastOrder,
     PreferencePatch,
     Preferences,
@@ -24,7 +26,12 @@ from app.services.tracking import list_orders
 # All v1 restaurant cities use this zone. Use placement time, never delivery time.
 BASE = """
 WITH local_orders AS (
- SELECT o.*, extract(hour from o.created_at AT TIME ZONE 'Asia/Kolkata') AS hour
+ SELECT o.*,
+        extract(hour from o.created_at AT TIME ZONE 'Asia/Kolkata') AS hour,
+        CASE WHEN extract(isodow from o.created_at AT TIME ZONE 'Asia/Kolkata') IN (6, 7)
+             THEN 'weekend' ELSE 'weekday' END AS day_kind,
+        exp(-ln(2) * GREATEST(0, extract(epoch from (now() - o.created_at)) / 86400.0) / 30.0)
+          AS decay_weight
  FROM orders o JOIN user_profiles p ON o.user_id=p.user_id
  WHERE o.user_id=:owner AND o.status='delivered'
  AND (p.inference_since IS NULL OR o.created_at > p.inference_since)
@@ -42,28 +49,61 @@ WITH local_orders AS (
 SUMMARY = (
     BASE
     + """
-, lines AS (
- SELECT e.id AS purchase, e.created_at, i.quantity, d.source_id AS dish_id,
-        d.name, d.spice_level, r.source_id AS restaurant_id, r.name AS restaurant,
-        c.name AS cuisine
+, ordered_seq AS (
+ SELECT id, row_number() OVER (ORDER BY created_at DESC, id DESC) AS rk FROM eligible
+), total_seq AS (
+ SELECT count(*) AS cnt FROM ordered_seq
+), lines AS (
+ SELECT e.id AS purchase, e.created_at, e.day_kind, e.decay_weight, i.quantity,
+        d.source_id AS dish_id, d.name, d.spice_level,
+        r.source_id AS restaurant_id, r.name AS restaurant, c.name AS cuisine
  FROM eligible e JOIN order_items i ON i.order_id=e.id JOIN dishes d ON d.id=i.dish_id
  JOIN restaurants r ON r.id=e.restaurant_id JOIN cuisines c ON c.id=r.cuisine_id
+), dish_streaks AS (
+ SELECT d.dish_id,
+        COALESCE(
+          (SELECT min(os.rk) - 1 FROM ordered_seq os
+           WHERE NOT EXISTS (
+             SELECT 1 FROM lines l2 WHERE l2.purchase=os.id AND l2.dish_id=d.dish_id
+           )),
+          (SELECT cnt FROM total_seq)
+        )::int AS streak
+ FROM (SELECT DISTINCT dish_id FROM lines) d
 )
 SELECT count(*) AS completed_orders,
  percentile_disc(0.25) WITHIN GROUP (ORDER BY total_paise) AS low,
  percentile_disc(0.75) WITHIN GROUP (ORDER BY total_paise) AS high,
+ CASE WHEN extract(isodow from now() AT TIME ZONE 'Asia/Kolkata') IN (6, 7)
+      THEN 'weekend' ELSE 'weekday' END AS current_day_kind,
  (SELECT spice_level FROM lines GROUP BY spice_level
-  ORDER BY sum(quantity) DESC,max(created_at) DESC,spice_level LIMIT 1) AS spice,
- ARRAY(SELECT jsonb_build_object('dish_id',dish_id,'name',name,'units',sum(quantity),
-       'orders',count(*)) FROM lines GROUP BY dish_id,name
-       ORDER BY count(*) DESC,sum(quantity) DESC,max(created_at) DESC,dish_id LIMIT 10) AS dishes,
+  ORDER BY sum(quantity * decay_weight) DESC,max(created_at) DESC,spice_level LIMIT 1) AS spice,
+ ARRAY(SELECT jsonb_build_object('dish_id',l.dish_id,'name',l.name,'units',sum(l.quantity),
+       'orders',count(*),'recency_score',round(sum(l.decay_weight)::numeric,3),
+       'streak',ds.streak)
+       FROM lines l JOIN dish_streaks ds ON ds.dish_id=l.dish_id
+       GROUP BY l.dish_id,l.name,ds.streak
+       ORDER BY sum(l.decay_weight) DESC,count(*) DESC,sum(l.quantity) DESC,
+                max(l.created_at) DESC,l.dish_id LIMIT 10) AS dishes,
+ ARRAY(SELECT jsonb_build_object('dish_id',l.dish_id,'name',l.name,'units',sum(l.quantity),
+       'orders',count(*),'recency_score',round(sum(l.decay_weight)::numeric,3),'streak',0)
+       FROM lines l
+       WHERE l.day_kind = CASE WHEN extract(isodow from now() AT TIME ZONE 'Asia/Kolkata') IN (6,7)
+                               THEN 'weekend' ELSE 'weekday' END
+       GROUP BY l.dish_id,l.name
+       ORDER BY sum(l.decay_weight) DESC,count(*) DESC,l.dish_id LIMIT 5) AS meal_day_dishes,
  ARRAY(SELECT jsonb_build_object('restaurant_id',restaurant_id,'name',restaurant,
-       'orders',count(distinct purchase)) FROM lines GROUP BY restaurant_id,restaurant
-       ORDER BY count(distinct purchase) DESC,max(created_at) DESC,restaurant_id LIMIT 5)
-       AS favorites,
- ARRAY(SELECT jsonb_build_object('cuisine',cuisine,'orders',count(distinct purchase))
-       FROM lines GROUP BY cuisine ORDER BY count(distinct purchase) DESC,
-       max(created_at) DESC,cuisine LIMIT 5) AS cuisines,
+       'orders',count(distinct purchase),
+       'recency_score',round(sum(decay_weight / NULLIF(line_cnt,0))::numeric,3))
+       FROM (SELECT *, count(*) OVER (PARTITION BY purchase) AS line_cnt FROM lines) lv
+       GROUP BY restaurant_id,restaurant
+       ORDER BY sum(decay_weight / NULLIF(line_cnt,0)) DESC,count(distinct purchase) DESC,
+                max(created_at) DESC,restaurant_id LIMIT 5) AS favorites,
+ ARRAY(SELECT jsonb_build_object('cuisine',cuisine,'orders',count(distinct purchase),
+       'recency_score',round(sum(decay_weight / NULLIF(line_cnt,0))::numeric,3))
+       FROM (SELECT *, count(*) OVER (PARTITION BY purchase) AS line_cnt FROM lines) lc
+       GROUP BY cuisine
+       ORDER BY sum(decay_weight / NULLIF(line_cnt,0)) DESC,count(distinct purchase) DESC,
+                max(created_at) DESC,cuisine LIMIT 5) AS cuisines,
  ARRAY(SELECT jsonb_build_object('meal',meal,'orders',count(*)) FROM eligible
        GROUP BY meal ORDER BY count(*) DESC,max(created_at) DESC,meal) AS meals
 FROM eligible
@@ -98,6 +138,31 @@ ORDER BY frequency DESC,recency LIMIT 1
 async def preferences(db: AsyncSession, owner: UUID, meal: Meal | None = None) -> Preferences:
     profile = await locked_profile(db, owner)
     row = (await db.execute(text(SUMMARY), {"owner": owner, "meal": meal})).one()
+    memory_rows = (
+        await db.scalars(
+            select(UserMemory)
+            .where(UserMemory.user_id == owner)
+            .order_by(
+                UserMemory.pinned.desc(),
+                UserMemory.confidence.desc(),
+                UserMemory.last_seen_at.desc(),
+            )
+            .limit(50)
+        )
+    ).all()
+    hints = [
+        MemoryHint(
+            category=m.category,
+            polarity=m.polarity,
+            canonical_key=m.canonical_key,
+            display_text=m.display_text,
+            meal=m.meal,
+            source=m.source,
+            pinned=m.pinned,
+            confidence=round(float(m.confidence), 3),
+        )
+        for m in memory_rows
+    ]
     explicit = PreferencePatch.model_validate(profile, from_attributes=True)
     return Preferences(
         explicit=explicit,
@@ -116,6 +181,9 @@ async def preferences(db: AsyncSession, owner: UUID, meal: Meal | None = None) -
         favorite_restaurants=row.favorites,
         cuisines=row.cuisines,
         meals=row.meals,
+        day_kind=row.current_day_kind,
+        meal_day_dishes=row.meal_day_dishes,
+        soft_memories=hints,
     )
 
 

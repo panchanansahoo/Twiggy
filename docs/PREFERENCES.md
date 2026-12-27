@@ -53,4 +53,62 @@ The offer digest detects changes to the owner, source order, profile and cart ve
 
 ## Verify
 
-From `apps/backend` with the development database running, use `uv run pytest tests/agent/test_preferences.py tests/mcp/test_protocol.py -q`. The [tests](../apps/backend/tests/agent/test_preferences.py) use isolated PostgreSQL schemas, real HTTP and the official SDK. The [browser journey](../apps/web/live/commerce.spec.ts) covers delivery, reordering, profile edits and clearing memory. See [verification commands](../README.md#verify-from-a-clean-checkout).
+From `apps/backend` with the development database running, use `uv run pytest tests/agent/test_preferences.py tests/mcp/test_protocol.py tests/memory/test_memories.py tests/memory/test_vectors.py tests/agent/test_memory_graph.py -q`. The [tests](../apps/backend/tests/agent/test_preferences.py) use isolated PostgreSQL schemas, real HTTP and the official SDK. The [browser journey](../apps/web/live/commerce.spec.ts) covers delivery, reordering, profile edits and clearing memory. See [verification commands](../README.md#verify-from-a-clean-checkout).
+
+## Intelligent memory upgrade · v0.17.0 (Pinecone + NVIDIA)
+
+Migration [`0013_intelligent_memory.py`](../apps/backend/alembic/versions/0013_intelligent_memory.py) adds two RLS-protected, owner-scoped tables in PostgreSQL (no `pgvector` required):
+
+- **`user_memories`**: cross-chat soft preference notes (`like`, `dislike`, `cuisine`, `spice`, `restaurant`, `dish`, `meal_habit`, `note`), strictly excluding diet, allergen, and budget rules. Supports both explicit `"Remember ..."` / `"Forget ..."` / `"What do you remember?"` commands (English, Hinglish, Hindi, Bengali) and silent auto-learning of soft first-person likes/dislikes with negation safety, injection guards, confidence scoring (`0.55 → 0.95`), and a 200-row cap (LRU pruning inferred rows only).
+- **`conversation_summaries`**: deterministic sanitized summaries built solely from committed turn state (never credentials, approvals, or restaurant descriptions) for cross-thread continuity without carrying over temporary limits or pending approvals.
+
+### Confirmation-gated Profile updates
+
+Saying *"Remember I am allergic to peanuts"*, *"Remember I am Jain"*, *"Remember my budget is ₹500"*, or *"Remember remove my peanut allergy"* immediately tightens current-turn constraints where applicable and asks for a separate non-voice `reply_to` confirmation before calling the `private=True` `apply_profile_preference` MCP tool. Changes that may loosen safety settings show an explicit warning, and evaluation accounts remain `403`.
+
+### Smarter ranking and explanations
+
+`GET /api/preferences` and `get_preferences` now include 30-day recency-decayed scores, `weekday`/`weekend` `day_kind` patterns, `meal_day_dishes`, dish reorder `streak` counts, and up to 50 sanitized `soft_memories`. `actions.rank()` applies them **after** eligibility filtering (dislikes softly demote, never claim allergen safety) and emits up to two concise `reasons` chips per dish.
+
+### Optional Pinecone Serverless + NVIDIA NIM semantic recall
+
+Set these server-only variables in the gitignored root `.env` (keep both `"none"` for offline/CI setups with PostgreSQL lexical fallback):
+
+- `MEMORY_EMBEDDING_PROVIDER=pinecone` *(recommended — reuses `PINECONE_API_KEY`, default `llama-text-embed-v2` at `1024` dims)*, `"nvidia"`, or `"none"`
+- `PINECONE_INFERENCE_URL=https://api.pinecone.io/embed`
+- `PINECONE_EMBEDDING_MODEL=llama-text-embed-v2`
+- `NVIDIA_API_KEY=<key>` *(optional, only when `MEMORY_EMBEDDING_PROVIDER=nvidia`)*
+- `NVIDIA_EMBEDDING_BASE_URL=https://integrate.api.nvidia.com/v1`
+- `NVIDIA_EMBEDDING_MODEL=nvidia/nemotron-3.5-embed-1b` *(replaces EOL `nvidia/llama-3.2-nv-embedqa-1b-v2`)*
+- `NVIDIA_EMBEDDING_DIMENSIONS=1024` (`384`, `512`, `768`, `1024`, or `2048` — must match the Pinecone index dimension)
+- `MEMORY_VECTOR_STORE=pinecone`
+- `PINECONE_API_KEY=<key>`
+- `PINECONE_INDEX_HOST=https://<index>.svc.<env>.pinecone.io` (create a Serverless cosine index matching `NVIDIA_EMBEDDING_DIMENSIONS`)
+- `PINECONE_NAMESPACE=twiggy-memory` (single shared namespace stays within Pinecone Starter's 100-namespace limit)
+- `PINECONE_NAMESPACE_PER_USER=false` (optional for Standard/Enterprise plans)
+- `PINECONE_API_VERSION=2025-10`
+
+Pinecone stores vectors and non-PII routing metadata only (`owner_hash` HMAC-SHA256, `kind`, `record_id`, `category`, `polarity`, `source`, optional `meal`, `embedding_model`, `updated_ts`). Authoritative display text is always hydrated from PostgreSQL scoped to `user_id = :owner`. All external embedding and vector calls execute outside DB locks with SSRF DNS pinning, strict byte caps, and circuit breakers.
+
+### REST and MCP additions
+
+| Endpoint / Tool | Behavior |
+| --- | --- |
+| `GET /api/memories` | List/search owner memories (`source`, `category`, `q`, `limit`, `include_summaries`). Reports `vector_mode` (`pinecone` or `lexical`) |
+| `POST /api/memories` | Save explicit soft note (`422` on safety words or redacted credentials) |
+| `PATCH /api/memories/{id}` | Edit note text, polarity, meal window, or pin flag |
+| `DELETE /api/memories/{id}` | Hard delete from PostgreSQL + best-effort Pinecone vector ID delete |
+| `DELETE /api/memories?confirm=true` | Wipe all notes, thread summaries, Pinecone owner vectors, and reset `inference_since` |
+| `GET /api/conversations/summaries` | List sanitized recent chat summaries |
+| `DELETE /api/conversations/{id}/summary` | Delete one thread summary + Pinecone `sum:<id>` vector |
+| `recall_memories`, `remember_memory`, `forget_memory`, `get_conversation_summaries` | Public authenticated MCP tools (owner-scoped) |
+| `clear_all_memories`, `apply_profile_preference` | `private=True` trusted-host-only MCP tools (require separate non-voice confirmation) |
+
+`DELETE /api/preferences/inferred` also deletes `source='inferred'` rows from `user_memories` and their Pinecone vectors while preserving explicit pinned notes, Profile choices, and receipts.
+
+Run the opt-in live roundtrip test once `.env` contains credentials:
+
+```powershell
+$env:MEMORY_LIVE='1'
+try { uv run pytest -q tests/memory/test_vectors_live.py -rs } finally { Remove-Item Env:MEMORY_LIVE }
+```

@@ -63,7 +63,32 @@ async def discover(m: Memory, tools: Executor) -> list[Choice]:
     ]
 
 
-def rank(m: Memory, items: list[Choice], preferences: Preferences | None = None) -> list[Choice]:
+def _hint_matches(dish: Choice, canonical_key: str, display_text: str) -> bool:
+    key = canonical_key.casefold()
+    value = key.split(":", 1)[1].strip() if ":" in key else key
+    if not value:
+        return False
+    if key.startswith("dish:") and dish.dish_id.casefold() == value:
+        return True
+    if key.startswith("restaurant:") and dish.restaurant_id.casefold() == value:
+        return True
+    if key.startswith("cuisine:") and dish.cuisine.casefold() == value:
+        return True
+    if key.startswith("spice:") and value.isdigit() and dish.spice_level == int(value):
+        return True
+    haystack = f"{dish.name} {dish.cuisine} {dish.restaurant}".casefold()
+    if len(value) >= 3 and re.search(r"\b" + re.escape(value) + r"\b", haystack):
+        return True
+    return False
+
+
+def rank(
+    m: Memory,
+    items: list[Choice],
+    preferences: Preferences | None = None,
+    *,
+    semantic_scores: dict[str, float] | None = None,
+) -> list[Choice]:
     c = m.active_constraints
     eligible = [
         d
@@ -72,35 +97,99 @@ def rank(m: Memory, items: list[Choice], preferences: Preferences | None = None)
         and (c.cheaper_than is None or d.price_paise < c.cheaper_than)
     ]
 
-    def affinity(d: Choice) -> int:
+    def evaluate(d: Choice) -> tuple[int, list[str]]:
         if preferences is None:
-            return 0
+            return 0, []
         p = preferences
         # Never use affinity for eligibility. Current search filters have already run.
         score = 0
+        reasons: list[tuple[int, str]] = []
         if p.preferred_restaurant == d.restaurant_id:
-            score += 32 if p.explicit.preferred_restaurant else 4
+            if p.explicit.preferred_restaurant:
+                score += 32
+                reasons.append((40, "Saved favorite restaurant"))
+            else:
+                fav = next(
+                    (v for v in p.favorite_restaurants if v.restaurant_id == d.restaurant_id), None
+                )
+                boost = 4 + (min(2, round(fav.recency_score)) if fav else 0)
+                score += boost
+                reasons.append((18, "Frequent restaurant"))
         if not m.preferred_cuisine and d.cuisine == p.preferred_cuisine:
-            score += 32 if p.explicit.preferred_cuisine else 4
+            if p.explicit.preferred_cuisine:
+                score += 32
+                reasons.append((38, "Saved cuisine"))
+            else:
+                cc = next((x for x in p.cuisines if x.cuisine == d.cuisine), None)
+                boost = 4 + (min(2, round(cc.recency_score)) if cc else 0)
+                score += boost
+                reasons.append((16, f"Often orders {clean_display(d.cuisine)}"))
         if m.preferred_spice_level is None and d.spice_level == p.preferred_spice_level:
-            score += 32 if p.explicit.preferred_spice_level is not None else 2
-        if any(item.dish_id == d.dish_id for item in p.frequent_dishes):
-            score += 2
+            if p.explicit.preferred_spice_level is not None:
+                score += 32
+                reasons.append((36, f"Saved spice {d.spice_level}/5"))
+            else:
+                score += 2
+                reasons.append((10, f"Matches spice {d.spice_level}/5"))
+        freq = next((item for item in p.frequent_dishes if item.dish_id == d.dish_id), None)
+        if freq:
+            score += 2 + min(4, round(freq.recency_score * 2))
+            if freq.streak >= 2:
+                score += 2
+                reasons.append((28, f"{freq.streak}-order streak"))
+            else:
+                reasons.append((20, f"Ordered {freq.orders}× before"))
+        meal_day = next((item for item in p.meal_day_dishes if item.dish_id == d.dish_id), None)
+        if meal_day and p.day_kind:
+            score += 3
+            reasons.append((22, f"{p.day_kind.capitalize()} favorite"))
+        for hint in p.soft_memories:
+            if not _hint_matches(d, hint.canonical_key, hint.display_text):
+                continue
+            label = clean_display(hint.display_text)[:40]
+            if hint.polarity == "negative" or hint.category == "dislike":
+                penalty = 24 if hint.source == "explicit" else max(4, round(12 * hint.confidence))
+                score -= penalty
+            elif hint.polarity == "positive":
+                bonus = 12 if hint.source == "explicit" else max(2, round(6 * hint.confidence))
+                score += bonus
+                reasons.append((32 if hint.source == "explicit" else 14, f"Matches note: {label}"))
+        if semantic_scores:
+            sim = semantic_scores.get(d.dish_id, 0.0)
+            if sim >= 0.35:
+                score += min(6, round(6 * sim))
+                reasons.append((24, "Matches your memory"))
         if p.spending_range and d.price_paise <= p.spending_range.high_paise:
             score += 1
-        return score
+            reasons.append(
+                (
+                    8,
+                    "Within typical spend",
+                )
+            )
+        reasons.sort(key=lambda pair: -pair[0])
+        deduped: list[str] = []
+        for _, label in reasons:
+            if label not in deduped:
+                deduped.append(label)
+            if len(deduped) == 2:
+                break
+        return score, deduped
 
-    eligible.sort(
-        key=lambda d: (
-            d.price_paise if c.cheaper_than else 0,
-            -affinity(d),
-            -d.rating,
-            d.eta_minutes if d.eta_minutes is not None else 10**6,
-            d.price_paise,
-            d.dish_id,
+    scored = [(d, *evaluate(d)) for d in eligible]
+    scored.sort(
+        key=lambda item: (
+            item[0].price_paise if c.cheaper_than else 0,
+            -item[1],
+            -item[0].rating,
+            item[0].eta_minutes if item[0].eta_minutes is not None else 10**6,
+            item[0].price_paise,
+            item[0].dish_id,
         )
     )
-    return eligible[:5]
+    return [
+        d.model_copy(update={"reasons": reasons}) if reasons else d for d, _, reasons in scored[:5]
+    ]
 
 
 def target(m: Memory, text: str, action: str) -> str:

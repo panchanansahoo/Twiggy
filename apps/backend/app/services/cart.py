@@ -13,6 +13,8 @@ from app.core.security import Passwords
 from app.guardrails.budget import quantity
 from app.guardrails.errors import Code, Denied
 from app.guardrails.policies import tighten
+from app.integrations.embeddings import MemoryEmbedder
+from app.integrations.vector_store import PineconeStore
 from app.models.commerce import Cart, CartItem
 from app.models.identity import User
 from app.repositories.cart import Basket, Catalog, catalog, load, load_read
@@ -69,6 +71,9 @@ class CartService:
     owner: Principal
     config: Settings
     clock: Callable[[], datetime] = utc_now
+    embedder: MemoryEmbedder | None = None
+    vector_store: PineconeStore | None = None
+    passwords: Passwords | None = None
 
     async def _load(
         self,

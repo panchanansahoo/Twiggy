@@ -62,13 +62,42 @@ class Settings(BaseSettings):
     travel_speed_kmh: int = Field(default=20, ge=1, le=120)
     travel_road_factor: float = Field(default=1.0, ge=1.0, le=3.0)
     travel_buffer_minutes: int = Field(default=0, ge=0, le=60)
-    genie_provider: Literal["groq", "gemini", "openrouter", "ollama"] = "groq"
-    genie_fallback_providers: tuple[Literal["groq", "gemini", "openrouter", "ollama"], ...] = ()
+    genie_provider: Literal["groq", "gemini", "openrouter", "ollama", "nvidia"] = "groq"
+    genie_fallback_providers: tuple[
+        Literal["groq", "gemini", "openrouter", "ollama", "nvidia"], ...
+    ] = ()
     genie_model: str = Field(default="", max_length=100, pattern=r"^[a-zA-Z0-9._:/-]*$")
     groq_api_key: SecretStr = SecretStr("")
     gemini_api_key: SecretStr = SecretStr("")
     openrouter_api_key: SecretStr = SecretStr("")
     ollama_base_url: str = Field(default="http://127.0.0.1:11434/v1", max_length=200)
+    memory_embedding_provider: Literal["none", "pinecone", "nvidia"] = "none"
+    pinecone_inference_url: str = Field(default="https://api.pinecone.io/embed", max_length=200)
+    pinecone_embedding_model: str = Field(
+        default="llama-text-embed-v2",
+        max_length=100,
+        pattern=r"^[a-zA-Z0-9._:/-]+$",
+    )
+    nvidia_api_key: SecretStr = SecretStr("")
+    nvidia_embedding_base_url: str = Field(
+        default="https://integrate.api.nvidia.com/v1", max_length=200
+    )
+    nvidia_embedding_model: str = Field(
+        default="nvidia/nemotron-3.5-embed-1b",
+        max_length=100,
+        pattern=r"^[a-zA-Z0-9._:/-]+$",
+    )
+    nvidia_embedding_dimensions: int = 1024
+    nvidia_embedding_timeout_seconds: float = Field(default=4.0, ge=0.2, le=10.0)
+    memory_vector_store: Literal["none", "pinecone"] = "none"
+    pinecone_api_key: SecretStr = SecretStr("")
+    pinecone_index_host: str = Field(default="", max_length=200)
+    pinecone_namespace: str = Field(
+        default="twiggy-memory", max_length=64, pattern=r"^[A-Za-z0-9._-]{1,64}$"
+    )
+    pinecone_namespace_per_user: bool = False
+    pinecone_api_version: str = Field(default="2025-10", pattern=r"^\d{4}-\d{2}$")
+    pinecone_timeout_seconds: float = Field(default=3.0, ge=0.2, le=10.0)
     genie_tool_limit: int = Field(default=6, ge=1, le=12)
     genie_timeout_seconds: float = Field(default=8, ge=0.1, le=20)
     genie_mcp_port: int = Field(default=8000, ge=1, le=65535)
@@ -121,6 +150,25 @@ class Settings(BaseSettings):
             return value
         _check_webhook_syntax(raw)
         return value
+
+    @field_validator("nvidia_embedding_dimensions")
+    @classmethod
+    def check_embedding_dimensions(cls, value: int) -> int:
+        if value not in (384, 512, 768, 1024, 2048):
+            raise ValueError("NVIDIA_EMBEDDING_DIMENSIONS must be 384, 512, 768, 1024, or 2048")
+        return value
+
+    @field_validator("nvidia_embedding_base_url", "pinecone_index_host", "pinecone_inference_url")
+    @classmethod
+    def check_memory_endpoint(cls, value: str) -> str:
+        raw = value.strip().rstrip("/")
+        if not raw:
+            return ""
+        _check_webhook_syntax(raw)
+        parts = urlsplit(raw)
+        if parts.query or parts.fragment:
+            raise ValueError("Memory endpoint URL must not include query or fragment")
+        return raw
 
     @field_validator("trusted_proxy_cidrs")
     @classmethod

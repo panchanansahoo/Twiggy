@@ -158,6 +158,12 @@ class ToolModel:
             self.key = settings.openrouter_api_key
             self.url = "https://openrouter.ai/api/v1/chat/completions"
             self.model = settings.genie_model or "openrouter/free"
+        elif self.name == "nvidia":
+            self.key = settings.nvidia_api_key
+            self.url = (
+                settings.nvidia_embedding_base_url or "https://integrate.api.nvidia.com/v1"
+            ).rstrip("/") + "/chat/completions"
+            self.model = settings.genie_model or "qwen/qwen4-35b-a3b"
         else:
             self.key = SecretStr("")
             self.url = settings.ollama_base_url.rstrip("/") + "/chat/completions"

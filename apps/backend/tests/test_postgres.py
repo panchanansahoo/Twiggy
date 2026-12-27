@@ -293,7 +293,7 @@ async def test_development_reset(session: AsyncSession, catalog: Validation) -> 
         assert (await statistics(session))["restaurants"] == 120
     await reset_development(session, settings, settings.postgres_db)
     assert (await statistics(session))["restaurants"] == 0
-    assert await session.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
+    assert await session.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
     proconfig = await session.scalar(
         text("SELECT proconfig FROM pg_proc WHERE proname = 'reject_manual_history'")
     )

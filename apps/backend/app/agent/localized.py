@@ -56,6 +56,14 @@ _QUESTIONS = {
         "Order dobara dekhein aur confirm button dabayein.",
         "আবার অর্ডার দেখে নিশ্চিত করার বোতাম চাপুন।",
     ),
+    "Erase all remembered notes, auto-learned signals, and chat summaries? "
+    "Your Profile safety settings and order receipts will stay.": (
+        "सभी सहेजे गए नोट्स, सीखी गई पसंद और चैट सारांश मिटाएँ? "
+        "आपकी प्रोफ़ाइल सुरक्षा सेटिंग्स और ऑर्डर रसीदें सुरक्षित रहेंगी।",
+        "Saare saved notes, auto-learned signals aur chat summaries mita dun? "
+        "Aapki Profile safety settings aur receipts safe rahengi.",
+        "সব সংরক্ষিত নোট, স্বয়ংক্রিয় পছন্দ ও চ্যাট সারাংশ মুছব? আপনার প্রোফাইল নিরাপত্তা সেটিংস ও রসিদ থেকে যাবে।",
+    ),
     "Your cart is empty. What would you like to eat?": (
         "कार्ट खाली है। क्या खाना चाहेंगे?",
         "Cart khaali hai. Kya khana chahenge?",

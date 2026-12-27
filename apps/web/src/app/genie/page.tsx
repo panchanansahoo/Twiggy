@@ -25,14 +25,34 @@ import { Logo, Spark } from "@/components/brand";
 import { Notice, Dialog, Skeleton } from "@/components/common";
 import { Location } from "@/components/frame";
 import { api, explain, prompts, quantity, type Profile } from "@/lib/shop";
-import { approval, chat, history, type Thread, type Message } from "@/lib/chat";
+import {
+  approval,
+  chat,
+  history,
+  type ConversationSummary,
+  type Message,
+  type Thread,
+} from "@/lib/chat";
 import { sanitizeMessage } from "@/lib/sanitize";
 import { useVoice } from "./voice";
 import { ReplyCard } from "./reply";
 import { useShop } from "../providers";
 import "./genie.css";
 
-function Intro({ send }: { send: (text: string) => void }) {
+function Intro({
+  send,
+  summary,
+  onDismiss,
+}: {
+  send: (text: string) => void;
+  summary?: ConversationSummary;
+  onDismiss: () => void;
+}) {
+  const resumePrompt = summary
+    ? summary.last_cuisine
+      ? `Recommend ${summary.last_cuisine} food for me`
+      : "Continue from my last chat"
+    : "";
   return (
     <div className="intro">
       <div className="genie-mark">
@@ -42,6 +62,33 @@ function Intro({ send }: { send: (text: string) => void }) {
         What sounds <em>good?</em>
       </h2>
       <p>Tell me what you’re craving or try a suggestion.</p>
+      {summary && (
+        <div className="mb-5 w-full max-w-xl rounded-2xl border border-stone-200 bg-white/90 p-4 text-left text-sm shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-semibold text-stone-900">
+                Last chat · {summary.title}
+              </p>
+              <p className="mt-1 text-stone-600">{summary.summary_text}</p>
+            </div>
+            <button
+              type="button"
+              className="text-xs text-stone-500 underline"
+              onClick={onDismiss}
+            >
+              Dismiss
+            </button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => send(resumePrompt)}
+            >
+              Continue searching
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="suggestions">
         {[Flame, Leaf, Timer, NutOff, Star, Salad].map((Icon, i) => (
           <button key={i} onClick={() => send(prompts[i])}>
@@ -60,6 +107,17 @@ function Workspace({ user }: { user: Profile }) {
     queryKey: ["conversations", user.id],
     queryFn: () => api<Thread[]>("conversations"),
   });
+  const summaries = useQuery({
+    queryKey: ["conversation-summaries", user.id],
+    queryFn: () =>
+      api<{ summaries: ConversationSummary[] }>(
+        "conversations/summaries?limit=10",
+      ),
+  });
+  const [dismissedBanner, setDismissedBanner] = useState(false);
+  const summaryMap = Object.fromEntries(
+    (summaries.data?.summaries ?? []).map((s) => [s.conversation_id, s]),
+  );
   const [titles, setTitles] = useState<Record<string, string>>({});
   const [sidebar, setSidebar] = useState(false);
   const [thread, setThread] = useState<string>();
@@ -128,6 +186,8 @@ function Workspace({ user }: { user: Profile }) {
     const deadline = last?.data?.data?.expires_at;
     const replyTo =
       last?.data?.kind === "usual" ||
+      last?.data?.kind === "profile_save" ||
+      last?.data?.kind === "forget_all" ||
       (approval(last) &&
         !stale &&
         deadline &&
@@ -185,6 +245,8 @@ function Workspace({ user }: { user: Profile }) {
       setStream(undefined);
       shop.refreshCart();
       void db.invalidateQueries({ queryKey: ["conversations"] });
+      void db.invalidateQueries({ queryKey: ["conversation-summaries"] });
+      void db.invalidateQueries({ queryKey: ["memories"] });
       lock.current = false;
     }
   }
@@ -279,6 +341,7 @@ function Workspace({ user }: { user: Profile }) {
               <MessageCircle />
               <span>
                 {titles[t.conversation_id] ??
+                  summaryMap[t.conversation_id]?.title ??
                   new Date(t.updated_at).toLocaleString("en-IN", {
                     month: "short",
                     day: "numeric",
@@ -348,7 +411,13 @@ function Workspace({ user }: { user: Profile }) {
           {loading ? (
             <Skeleton n={1} />
           ) : !entries.length ? (
-            <Intro send={send} />
+            <Intro
+              send={send}
+              summary={
+                dismissedBanner ? undefined : summaries.data?.summaries?.[0]
+              }
+              onDismiss={() => setDismissedBanner(true)}
+            />
           ) : (
             <div className="messages">
               {entries.map((entry) => (

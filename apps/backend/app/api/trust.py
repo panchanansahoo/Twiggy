@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -15,6 +16,7 @@ from app.core.preferences import ALLERGENS, DIETS, allergen, to_paise
 from app.guardrails.budget import HIGH_VALUE_PAISE, amounts, check_budget
 from app.guardrails.errors import Code, Denied
 from app.guardrails.policies import food_policy
+from app.mcp_server.tools import specifications
 from app.models.catalog import City, Dish, Restaurant
 from app.repositories.discovery import Customer, Item
 
@@ -56,6 +58,11 @@ def _read_safety_counts() -> tuple[int | None, int | None]:
     return result
 
 
+@lru_cache(maxsize=1)
+def _mcp_tool_count() -> int:
+    return len(specifications())
+
+
 class Summary(BaseModel):
     cities: int
     restaurants: int
@@ -63,7 +70,7 @@ class Summary(BaseModel):
     open_now_restaurants: int
     timezone: str = "Asia/Kolkata"
     checked_at: datetime
-    mcp_tool_count: int = 16
+    mcp_tool_count: int
     high_value_threshold_paise: int = HIGH_VALUE_PAISE
     supported_diets: list[str]
     supported_allergens: list[str]
@@ -147,6 +154,7 @@ async def trust_summary(db: ReadSession) -> Summary:
         dishes=dishes,
         open_now_restaurants=open_now,
         checked_at=now,
+        mcp_tool_count=_mcp_tool_count(),
         supported_diets=list(DIETS),
         supported_allergens=sorted(ALLERGENS),
         safety_cases_total=total_cases,

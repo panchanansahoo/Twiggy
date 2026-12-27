@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import SecretStr
 
-from app.agent import memory
+from app.agent import memory, memory_parser, planner
 from app.agent.confirmation import Incoming
 from app.agent.graph import Turn, run_turn
 from app.agent.mcp_client import MCPClient
@@ -24,6 +24,11 @@ from app.core.observability import logger
 from app.events.chat import ChatStream
 from app.repositories import conversations
 from app.schemas.chat import Chat, History, Summary
+from app.services import memories
+
+_SKIP_LEARN_INTENTS = frozenset(
+    {"confirm", "reject", "remember_soft", "remember_profile", "forget", "forget_all", "recall"}
+)
 
 router = APIRouter(prefix="/api", tags=["Genie"])
 Limit = Annotated[int, Query(ge=1, le=100)]
@@ -99,6 +104,64 @@ async def _turn(
                 metrics=turn.metrics,
             )
         await conversations.save(db, m, reply, text, memory.seal(vault, key), turn.tools.calls)
+        if text != "[credential removed]" and reply.kind != "error":
+            try:
+                async with app.database.sessions() as mem_db:
+                    embedder = app.memory_embedder
+                    store = app.memory_vectors
+                    if reply.intent != "forget_all" and reply.kind != "memory_cleared":
+                        (
+                            title,
+                            summary_text,
+                            last_intent,
+                            last_cuisine,
+                            last_rid,
+                            last_rname,
+                            last_dishes,
+                            order_id,
+                        ) = memory_parser.build_summary(m, reply.kind)
+                        await memories.upsert_summary(
+                            mem_db,
+                            user.user_id,
+                            row.id,
+                            title=title,
+                            summary_text=summary_text,
+                            last_intent=last_intent,
+                            last_cuisine=last_cuisine,
+                            last_restaurant_id=last_rid,
+                            last_restaurant_name=last_rname,
+                            last_dish_ids=last_dishes,
+                            order_placed_id=order_id,
+                            embedder=embedder,
+                            store=store,
+                        )
+                    if (
+                        reply.intent not in _SKIP_LEARN_INTENTS
+                        and not memory_parser.is_memory_injection(text)
+                        and not planner.is_blocked_instruction(
+                            text.replace("don't like", "dislike")
+                        )
+                    ):
+                        signals = memory_parser.extract_soft_signals(text, conversation_id=row.id)
+                        for sig in signals:
+                            view, pruned = await memories.upsert_memory(
+                                mem_db,
+                                user.user_id,
+                                sig,
+                                embedder=embedder,
+                                store=store,
+                            )
+                            await mem_db.commit()
+                            await memories.sync_memory_vector(
+                                mem_db,
+                                user.user_id,
+                                view,
+                                embedder=embedder,
+                                store=store,
+                                pruned_ids=pruned,
+                            )
+            except Exception as exc:
+                logger.warning("memory.post_turn_failed", extra={"error_type": type(exc).__name__})
         return reply
 
     async def abandon() -> None:

@@ -9,7 +9,7 @@ from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES
 from starlette.routing import Route
 
 from app.agent.provider import FallbackProvider, ToolModel, configured_provider
-from app.api import cart, chat, discovery, groups, identity, orders, tracking, trust
+from app.api import cart, chat, discovery, groups, identity, memories, orders, tracking, trust
 from app.api.probes import router
 from app.core.config import Settings
 from app.core.errors import register_errors
@@ -17,6 +17,8 @@ from app.core.limits import limit_requests
 from app.core.observability import configure_logging, correlate
 from app.core.security import Passwords
 from app.db.session import Database
+from app.integrations.embeddings import configured_embedder
+from app.integrations.vector_store import PineconeStore
 from app.mcp_server.transport import AuthenticatedMCP
 from app.services.cart import utc_now
 from app.workers.orders import scheduler
@@ -31,11 +33,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         try:
-            async with mcp.manager.run(), scheduler(database.sessions, config):
+            async with (
+                mcp.manager.run(),
+                scheduler(database.sessions, config, app.state.memory_vectors),
+            ):
                 yield
         finally:
             if isinstance(app.state.genie_provider, (ToolModel, FallbackProvider)):
                 await app.state.genie_provider.aclose()
+            await app.state.memory_embedder.aclose()
+            await app.state.memory_vectors.aclose()
             await database.close()
 
     app = FastAPI(title="Twiggy Genie API", version="1.0.0", lifespan=lifespan)
@@ -44,6 +51,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.database = database
     app.state.passwords = Passwords()
     app.state.genie_provider = configured_provider(config)
+    app.state.memory_embedder = configured_embedder(config)
+    app.state.memory_vectors = PineconeStore(config)
     mcp_port = config.genie_mcp_port
     if (
         "GENIE_MCP_PORT" not in os.environ
@@ -52,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ):
         mcp_port = int(env_port)
     app.state.genie_mcp_port = mcp_port
+    app.include_router(memories.router)
     app.include_router(chat.router)
     app.include_router(router)
     app.include_router(identity.public)

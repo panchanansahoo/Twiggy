@@ -10,7 +10,21 @@ from app.schemas.identity import Input
 from app.schemas.tracking import PurchasedItem, Summary
 
 Meal = Literal["breakfast", "lunch", "dinner", "late"]
+DayKind = Literal["weekday", "weekend"]
 Spice = Annotated[int, Field(strict=True, ge=0, le=5)]
+
+
+class MemoryHint(BaseModel):
+    category: Literal[
+        "like", "dislike", "cuisine", "spice", "restaurant", "dish", "meal_habit", "note"
+    ]
+    polarity: Literal["positive", "negative", "neutral"]
+    canonical_key: str
+    display_text: str
+    meal: Meal | None = None
+    source: Literal["explicit", "inferred"]
+    pinned: bool = False
+    confidence: float = Field(ge=0.0, le=1.0)
 
 
 class PreferencesQuery(Input):
@@ -28,17 +42,21 @@ class DishFrequency(BaseModel):
     name: str
     units: int
     orders: int
+    recency_score: float = 0.0
+    streak: int = 0
 
 
 class Favorite(BaseModel):
     restaurant_id: str
     name: str
     orders: int
+    recency_score: float = 0.0
 
 
 class CuisineCount(BaseModel):
     cuisine: str
     orders: int
+    recency_score: float = 0.0
 
 
 class MealCount(BaseModel):
@@ -62,6 +80,9 @@ class Preferences(BaseModel):
     favorite_restaurants: list[Favorite]
     cuisines: list[CuisineCount]
     meals: list[MealCount]
+    day_kind: DayKind | None = None
+    meal_day_dishes: list[DishFrequency] = Field(default_factory=list)
+    soft_memories: list[MemoryHint] = Field(default_factory=list)
 
 
 class HistoryQuery(Input):

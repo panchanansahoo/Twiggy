@@ -43,6 +43,10 @@ uv run python -m app.dataset seed
 
 Routine imports only need `seed`. Tests run the reset and downgrade inside isolated temporary schemas.
 
+### Upgrade to 0013
+
+[Revision 0013](../apps/backend/alembic/versions/0013_intelligent_memory.py) adds `user_memories` and `conversation_summaries` with Row Level Security enabled, `anon`/`authenticated` grants revoked (when those roles exist), functional deduplication index `uq_user_memories_key`, vector sync tracking (`vector_status`, `embedding_model`), and cascade cleanup on `users`/`conversations`. No `pgvector` extension is required; optional semantic recall uses Pinecone Serverless REST and NVIDIA NIM embeddings.
+
 ### Upgrade to 0008
 
 [Revision 0008](../apps/backend/alembic/versions/0008_preferences.py) adds four nullable fields to `user_profiles`. The API validates `preferred_cuisine` and the source ID `preferred_restaurant` against the catalog. PostgreSQL checks `preferred_spice_level` from 0 to 5. The timezone-aware `inference_since` excludes orders placed before or at a reset. Existing users initially have all delivered orders available. [SQL aggregation](PREFERENCES.md#what-counts) needs no backfill or extra service. Downgrading loses saved choices and cutoff timestamps.

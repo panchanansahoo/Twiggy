@@ -25,7 +25,7 @@ from app.schemas.identity import (
     Tokens,
 )
 from app.schemas.preferences import Meal, PreferencePatch, Preferences
-from app.services import account_tokens, addresses, auth, preferences, profiles
+from app.services import account_tokens, addresses, auth, memories, preferences, profiles
 
 public = APIRouter(prefix="/api", tags=["Authentication"])
 private = APIRouter(prefix="/api", dependencies=protected, tags=["Account"])
@@ -184,5 +184,10 @@ async def set_preferences(
 
 
 @private.delete("/preferences/inferred")
-async def clear_inference(principal: Authenticated, db: Session) -> Preferences:
-    return await preferences.save(db, principal.user_id, None)
+async def clear_inference(principal: Authenticated, db: Session, request: Request) -> Preferences:
+    vector_ids = await memories.delete_inferred_memories(db, principal.user_id)
+    result = await preferences.save(db, principal.user_id, None)
+    store = request.app.state.memory_vectors
+    if vector_ids and store is not None and store.enabled:
+        await store.delete_ids(principal.user_id, vector_ids)
+    return result

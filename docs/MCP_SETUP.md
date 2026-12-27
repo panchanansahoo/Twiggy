@@ -116,7 +116,7 @@ All six return the current cart. `cart_id` is null on a pristine cart with `cart
 
 ## History and personalization
 
-The 16 tools include [three preference reads and one atomic cart edit](PREFERENCES.md#authenticated-mcp). Try `get_preferences` with `{"meal":"dinner"}`, `get_order_history` with `{"page":1,"limit":5}` and `get_usual_order` with `{}`. A new evaluation account starts empty. Keep the same authenticated owner through delivery.
+The 22 tools include [three preference reads, one atomic usual-meal edit](PREFERENCES.md#authenticated-mcp), and [six intelligent-memory tools](PREFERENCES.md#rest-and-mcp-additions) (`recall_memories`, `remember_memory`, `forget_memory`, `get_conversation_summaries`, plus `private=True` `clear_all_memories` and `apply_profile_preference`). Try `get_preferences` with `{"meal":"dinner"}`, `get_order_history` with `{"page":1,"limit":5}`, `get_usual_order` with `{}`, and `recall_memories` with `{}`. A new evaluation account starts empty. Keep the same authenticated owner through delivery.
 
 For a ready quote, show all quantities, current prices, fees and ETA. On separate consent, the trusted host calls `add_usual_to_cart` with the original arguments and the structured `offer_id`. Keep this marker out of prompts. On a conflict, fetch a new quote and ask again. Approval to add never approves placement.
 

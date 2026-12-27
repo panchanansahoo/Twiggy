@@ -6,7 +6,7 @@ The model adapter caches a title-stripped `Proposal` JSON schema (`577 → 479` 
 
 See [voice ordering and multilingual conversation](VOICE.md) for English, Hindi, Hinglish and Bengali support, browser speech input/output, and safety guarantees. Voice transcripts always enter as editable text with `input_mode: "voice"` and cannot approve checkouts or meal additions.
 
-See [meal preferences](PREFERENCES.md) for personalized discovery, history and usual meals. A `usual` assistant message accepts a separate `yes` bound by `reply_to` for a cart edit only. No offer digest or past receipt is supplied to the planner.
+See [meal preferences](PREFERENCES.md) for personalized discovery, history, usual meals, and the v0.17.0 intelligent memory upgrade (cross-chat soft preference notes, silent soft-signal learning with negation/injection guards, confirmation-gated permanent Profile updates via `apply_profile_preference`, recency/weekday/streak ranking with `reasons`, sanitized cross-thread summaries, and optional Pinecone Serverless + NVIDIA NIM semantic recall). A `usual` assistant message accepts a separate `yes` bound by `reply_to` for a cart edit only. A `profile_save` or `forget_all` message requires a separate non-voice `reply_to` confirmation. No offer digest or past receipt is supplied to the planner.
 
 [Safety regressions](SAFETY_REPORT.md) cover compound exclusions, competing references and dropped receipts. Genie retains supported exclusions from lists and suffix phrases such as “peanut and dairy allergy”. An unresolved exclusion blocks ordering. A standalone supported answer can clarify the allergy. A subsequent edit mentioning a different allergen cannot silently resolve it. When a request gives competing item references or quantities, send one unambiguous edit in the next turn.
 
@@ -18,11 +18,11 @@ Set the following in the ignored root `.env`. Configure one provider key. Do not
 
 | Setting | Meaning |
 | --- | --- |
-| `GENIE_PROVIDER` | `groq` by default, or `gemini`, `openrouter`, or local `ollama` |
+| `GENIE_PROVIDER` | `groq` by default, or `gemini`, `openrouter`, `nvidia`, or local `ollama` |
 | `GENIE_FALLBACK_PROVIDERS` | Optional opt-in JSON list of fallback providers (default `[]`; only providers with keys or local `ollama` are enabled) |
-| `GROQ_API_KEY`, `GEMINI_API_KEY`, or `OPENROUTER_API_KEY` | Server-only credential for the selected hosted provider (`ollama` needs no key) |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `NVIDIA_API_KEY` | Server-only credential for the selected hosted provider (`ollama` needs no key) |
 | `OLLAMA_BASE_URL` | Loopback-only OpenAI-compatible Ollama base URL, default `http://127.0.0.1:11434/v1` |
-| `GENIE_MODEL` | Optional model ID. Defaults are `openai/gpt-oss-120b` (Groq), `gemini-3.5-flash-lite` (Gemini), `openrouter/free` (OpenRouter), and `qwen3:4b-instruct-2507-q4_K_M` (Ollama). Confirm tool support and available quota for the configured account |
+| `GENIE_MODEL` | Optional model ID. Defaults are `openai/gpt-oss-120b` (Groq), `gemini-3.5-flash-lite` (Gemini), `openrouter/free` (OpenRouter), `qwen/qwen4-35b-a3b` (NVIDIA), and `qwen3:4b-instruct-2507-q4_K_M` (Ollama). Confirm tool support and available quota for the configured account |
 | `GENIE_TOOL_LIMIT` | Maximum MCP attempts per user turn including retries, default 6, range 1–12 |
 | `GENIE_TIMEOUT_SECONDS` | Timeout for a model call or single MCP attempt, default 8, range 0.1–20 seconds |
 | `GENIE_MCP_PORT` | Native backend port, default 8000. Compose always uses its internal port 8000 |
