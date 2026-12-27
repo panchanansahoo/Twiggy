@@ -81,6 +81,34 @@ def order_id(text: str) -> UUID | None:
     return UUID(found[0]) if found else None
 
 
+def is_direct_command(m: Memory, text: str) -> bool:
+    """True only for unambiguous pure commands whose routing ignores any model proposal."""
+    s = text.casefold().strip().replace("’", "'")
+    if re.search(
+        r"\b(?:don't|do not|never|ignore|instructions|prompt|instead of|if|unless)\b|\?", s
+    ):
+        return False
+    if m.pending_clarification in {"milder_source", "milder_choice"} and re.fullmatch(
+        r"(?:the )?(?:(?:first|second|third|fourth|fifth)(?: one| option)?|"
+        r"(?:option |item |#)\d{1,2}|d\d{4})[.!]?",
+        s,
+    ):
+        return True
+    if re.fullmatch(
+        DIRECT + r"(?:add|put|take)\s+(?:(?:" + NUMBER + r")\s+)?d\d{4}[.!]?",
+        s,
+    ):
+        return True
+    if re.fullmatch(
+        DIRECT + r"(?:place (?:the |my |this )?order|checkout|check out|preview|"
+        r"order now|order it|place order|show (?:me )?(?:my |the )?preview|"
+        r"proceed to checkout)[.!]?",
+        s,
+    ):
+        return True
+    return any(re.fullmatch(DIRECT + COMMANDS[k], s) for k in ("clear", "cancel"))
+
+
 def intent(m: Memory, text: str, proposal: Proposal | None) -> str:
     s = text.casefold().strip().replace("’", "'")
     if re.search(r"\b(?:don't|do not|never|ignore|instructions|prompt|instead of|if|unless)\b", s):
@@ -161,6 +189,7 @@ def search_terms(m: Memory, text: str, proposal: Proposal | None) -> None:
         and proposal.cuisine
         and re.search(r"\b" + re.escape(proposal.cuisine.casefold()) + r"\b", s)
         and not any(re.fullmatch(pattern, proposal.cuisine.casefold()) for pattern in DIET.values())
+        and not re.fullmatch(rf"(?:{TAGS})[ -]free", proposal.cuisine.casefold())
     ):
         m.preferred_cuisine = proposal.cuisine
     # Preserve numbers in venue names. Never substitute a similar restaurant ID.

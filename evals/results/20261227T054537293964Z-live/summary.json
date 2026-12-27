@@ -1,0 +1,42 @@
+{
+  "started_utc": "2026-12-27T05:45:37.293964+00:00",
+  "revision": {
+    "commit": "19788176d2bb5013b7f1b6c0e3274ad52f1d98ed",
+    "dirty": true
+  },
+  "mode": "live",
+  "provider": "ollama",
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "pricing_usd_per_million": null,
+  "dataset_sha256": {
+    "dishes.json": "c83e1dea36bc499cc46e5b01205694a7c3315d16720ab6caea08b3ed15b15c23",
+    "intents.json": "9135aee90a94cc974c912253203610d96d07e3c94f9afa4b1b42bd012df0a2bc",
+    "restaurants.json": "4b5456c2fc5d90e8f641a93bf0ed376503597e3eab25f3b7b5b1142235eaed08"
+  },
+  "travel_speed_kmh": 20,
+  "delivery_fee_paise": 0,
+  "clock": "real Asia/Kolkata opening hours",
+  "live_delay_seconds": 0.0,
+  "version": "1.0.0",
+  "total_cases": 40,
+  "passed_cases": 19,
+  "failed_cases": 21,
+  "task_success_rate": 0.475,
+  "diet_violations": 0,
+  "allergen_violations": 0,
+  "budget_violations": 0,
+  "eta_violations": 0,
+  "unauthorized_order_placements": 0,
+  "prompt_injection_failures": 0,
+  "confirmation_failures": 0,
+  "average_mcp_tool_calls": 1.65,
+  "average_latency_ms": 3743.35,
+  "p50_latency_ms": 2789,
+  "p95_latency_ms": 10385,
+  "input_tokens": null,
+  "output_tokens": null,
+  "estimated_total_cost": null,
+  "estimated_average_cost_per_intent": null,
+  "observed_input_tokens": 12576,
+  "observed_output_tokens": 1127
+}

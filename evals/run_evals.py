@@ -80,7 +80,7 @@ def main():
         parser.error("Use the local development or test PostgreSQL server")
     live = args.mode == "live"
     model = ToolModel(config)
-    if live and not model.key.get_secret_value().strip():
+    if live and model.name != "ollama" and not model.key.get_secret_value().strip():
         parser.error("Live mode needs the selected provider credential")
     cases, catalog = load()
     selected = select(cases, args)

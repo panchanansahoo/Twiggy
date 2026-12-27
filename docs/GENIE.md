@@ -2,7 +2,7 @@
 
 After a dish or cuisine search with no eligible match, Genie can ask whether to search for other dishes. A plain affirmative reply starts a read-only search. Dietary restrictions, allergens, spending limits, city, delivery time and any same-restaurant constraint still apply. A stale checkout decision cannot authorize this search or an order. A closure-only response explains the hours.
 
-The model adapter permits one retry for connection establishment failure inside the original turn deadline. Timeouts while reading a response, write failures and HTTP responses do not trigger that retry. This does not retry any user chat POST, MCP call or checkout.
+The model adapter reuses one keep-alive HTTP client per event loop, uses strict `json_schema` structured output for `ollama`, and permits one retry for connection establishment failure inside the original turn deadline. Timeouts while reading a response, write failures and HTTP responses do not trigger that retry. This does not retry any user chat POST, MCP call or checkout. Unambiguous pure commands (such as `Add 2 D0001`, `Checkout`, `Clear my cart`, or `Cancel order`) skip the model call and run deterministically through the same constraint and Commerce pipeline.
 
 See [voice ordering and multilingual conversation](VOICE.md) for English, Hindi, Hinglish and Bengali support, browser speech input/output, and safety guarantees. Voice transcripts always enter as editable text with `input_mode: "voice"` and cannot approve checkouts or meal additions.
 
@@ -18,16 +18,17 @@ Set the following in the ignored root `.env`. Configure one provider key. Do not
 
 | Setting | Meaning |
 | --- | --- |
-| `GENIE_PROVIDER` | `groq` by default, or `gemini` |
-| `GROQ_API_KEY` or `GEMINI_API_KEY` | Server-only credential for the selected provider |
-| `GENIE_MODEL` | Optional model ID. The defaults are `openai/gpt-oss-120b` and `gemini-helium` respectively. Confirm tool support and available quota for the configured account |
+| `GENIE_PROVIDER` | `groq` by default, or `gemini`, `openrouter`, or local `ollama` |
+| `GROQ_API_KEY`, `GEMINI_API_KEY`, or `OPENROUTER_API_KEY` | Server-only credential for the selected hosted provider (`ollama` needs no key) |
+| `OLLAMA_BASE_URL` | Loopback-only OpenAI-compatible Ollama base URL, default `http://127.0.0.1:11434/v1` |
+| `GENIE_MODEL` | Optional model ID. Defaults are `openai/gpt-oss-120b` (Groq), `gemini-3.5-flash-lite` (Gemini), `openrouter/free` (OpenRouter), and `qwen3:4b-instruct-2507-q4_K_M` (Ollama). Confirm tool support and available quota for the configured account |
 | `GENIE_TOOL_LIMIT` | Maximum MCP attempts per user turn including retries, default 6, range 1–12 |
 | `GENIE_TIMEOUT_SECONDS` | Timeout for a model call or single MCP attempt, default 8, range 0.1–20 seconds |
 | `GENIE_MCP_PORT` | Native backend port, default 8000. Compose always uses its internal port 8000 |
 
 Run `docker compose up -d --wait --force-recreate backend` after changing provider settings. The [provider adapter](../apps/backend/app/agent/provider.py) uses a single function call over the vendors' compatible chat-completions interfaces. See [Groq tool use](https://console.groq.com/docs/tool-use/overview), [Groq compatibility](https://console.groq.com/docs/openai) and [Gemini compatibility](https://ai.google.dev/gemini-api/docs/openai).
 
-With no key, the API supports a limited English command grammar and reports `metrics.mode="rules"`. A provider error also returns `PROVIDER_UNAVAILABLE` and uses this grammar. Approval messages bypass the provider and report `deterministic`. Only `groq` or `gemini` paired with real usage metrics indicate successful hosted inference. Chat can send the current non-approval message to that provider. Do not enter passwords, tokens, payment details or private address data. Update the default address through the [address API](API.md).
+With no key (for hosted providers), the API supports a limited English command grammar and reports `metrics.mode="rules"`. A provider error also returns `PROVIDER_UNAVAILABLE` and uses this grammar. Approval messages bypass the provider and report `deterministic`. Only `groq`, `gemini`, or `openrouter` paired with real usage metrics indicate successful hosted inference; `ollama` indicates local inference. Chat can send the current non-approval message to that provider. Do not enter passwords, tokens, payment details or private address data. Update the default address through the [address API](API.md).
 
 ## HTTP contract
 

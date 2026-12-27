@@ -3,6 +3,7 @@
 import asyncio
 import json
 from typing import Literal, Protocol
+from weakref import WeakKeyDictionary
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
@@ -53,21 +54,64 @@ class ToolModel:
             self.key = settings.groq_api_key
             self.url = "https://api.groq.com/openai/v1/chat/completions"
             self.model = settings.genie_model or "openai/gpt-oss-120b"
-        else:
+        elif self.name == "gemini":
             self.key = settings.gemini_api_key
             self.url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-            self.model = settings.genie_model or "gemini-helium"
+            self.model = settings.genie_model or "gemini-3.5-flash-lite"
+        elif self.name == "openrouter":
+            self.key = settings.openrouter_api_key
+            self.url = "https://openrouter.ai/api/v1/chat/completions"
+            self.model = settings.genie_model or "openrouter/free"
+        else:
+            self.key = SecretStr("")
+            self.url = settings.ollama_base_url.rstrip("/") + "/chat/completions"
+            self.model = settings.genie_model or "qwen3:4b-instruct-2507-q4_K_M"
         self.timeout = settings.genie_timeout_seconds
+        self._clients: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = (
+            WeakKeyDictionary()
+        )
+
+    def _client(self) -> httpx.AsyncClient:
+        loop = asyncio.get_running_loop()
+        client = self._clients.get(loop)
+        if client is None or client.is_closed:
+            client = httpx.AsyncClient(
+                timeout=self.timeout,
+                trust_env=False,
+                limits=httpx.Limits(
+                    max_connections=10,
+                    max_keepalive_connections=5,
+                    keepalive_expiry=30,
+                ),
+            )
+            self._clients[loop] = client
+        return client
+
+    async def aclose(self) -> None:
+        loop = asyncio.get_running_loop()
+        client = self._clients.pop(loop, None)
+        if client is not None and not client.is_closed:
+            await client.aclose()
 
     async def predict(self, text: str, context: str) -> Prediction:
         schema = Proposal.model_json_schema()
-        request = {
+        request: dict[str, object] = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": SYSTEM},
                 {"role": "user", "content": json.dumps({"context": context, "message": text})},
             ],
-            "tools": [
+            "temperature": 0,
+        }
+        if self.name == "ollama":
+            # Ollama enforces json_schema grammar strictly, whereas small local
+            # models may ignore tool_choice="required" on short action turns.
+            request["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "propose_intent", "strict": True, "schema": schema},
+            }
+        else:
+            request["tools"] = [
                 {
                     "type": "function",
                     "function": {
@@ -76,18 +120,15 @@ class ToolModel:
                         "parameters": schema,
                     },
                 }
-            ],
-            "tool_choice": "required",
-            "temperature": 0,
-        }
-        headers = {"Authorization": "Bearer " + self.key.get_secret_value()}
+            ]
+            request["tool_choice"] = "required"
+        token = self.key.get_secret_value().strip()
+        headers = {"Authorization": "Bearer " + token} if token else {}
         retries = 0
         # A connection failure precedes request transmission. Never replay a sent
         # request, a model response, a client chat POST or a Commerce operation.
-        async with (
-            asyncio.timeout(self.timeout),
-            httpx.AsyncClient(timeout=self.timeout, trust_env=False) as client,
-        ):
+        client = self._client()
+        async with asyncio.timeout(self.timeout):
             try:
                 response = await client.post(
                     self.url,
@@ -98,14 +139,23 @@ class ToolModel:
             except (httpx.ConnectError, httpx.ConnectTimeout):
                 retries = 1
                 await asyncio.sleep(min(0.2, self.timeout / 10))
-                response = await client.post(self.url, json=request, headers=headers)
+                response = await client.post(
+                    self.url, json=request, headers=headers, timeout=self.timeout
+                )
             response.raise_for_status()
             result = response.json()
-        calls = result["choices"][0]["message"]["tool_calls"]
-        if len(calls) != 1 or calls[0]["function"]["name"] != "propose_intent":
-            raise ValueError("Unexpected tool")
+        message = result["choices"][0]["message"]
+        if self.name == "ollama":
+            arguments = message.get("content")
+            if not isinstance(arguments, str) or not arguments.strip():
+                raise ValueError("Missing structured proposal")
+        else:
+            calls = message.get("tool_calls") or []
+            if len(calls) != 1 or calls[0]["function"]["name"] != "propose_intent":
+                raise ValueError("Unexpected tool")
+            arguments = calls[0]["function"]["arguments"]
         return Prediction(
-            proposal=Proposal.model_validate_json(calls[0]["function"]["arguments"]),
+            proposal=Proposal.model_validate_json(arguments),
             input_tokens=result["usage"]["prompt_tokens"],
             output_tokens=result["usage"]["completion_tokens"],
             connection_retries=retries,
@@ -114,4 +164,4 @@ class ToolModel:
 
 def configured_provider(settings: Settings) -> Provider | None:
     model = ToolModel(settings)
-    return model if model.key.get_secret_value().strip() else None
+    return model if model.name == "ollama" or model.key.get_secret_value().strip() else None

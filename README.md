@@ -153,7 +153,7 @@ Copy [.env.example](.env.example) (or run `python scripts/setup_env.py` to gener
 | `ORDER_WORKER_ENABLED` and `ORDER_*_SECONDS` | Embedded simulator toggle (`true`) and stage durations (`15`, `30`, `45`, `30` s), polling (`1` s), heartbeat (`15` s) |
 | `EVAL_CLEANUP_ENABLED`, `EVAL_CLEANUP_RETENTION_SECONDS`, `EVAL_CLEANUP_INTERVAL_SECONDS` | Periodic cleanup of expired rate windows, stale sessions, account tokens, and unreferenced eval accounts (`true`, `86400` s, `3600` s) |
 | `EMAIL_WEBHOOK_URL`, `EMAIL_VERIFY_TTL_SECONDS`, `PASSWORD_RESET_TTL_SECONDS` | Optional HTTPS delivery hook for email verification (`86400` s) and password reset (`1800` s); fails closed with `503` when unset |
-| `GENIE_PROVIDER`, `GENIE_MODEL`, `GROQ_API_KEY`, `GEMINI_API_KEY` | Optional server-side LLM adapter (`groq` or `gemini`) |
+| `GENIE_PROVIDER`, `GENIE_MODEL`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OLLAMA_BASE_URL` | Optional server-side LLM adapter (`groq`, `gemini`, `openrouter`, or loopback `ollama`) |
 | `GENIE_TOOL_LIMIT`, `GENIE_TIMEOUT_SECONDS`, `GENIE_MCP_PORT` | Tool cap (`6`), call timeout (`8` s), and loopback MCP port (`8000`) |
 | `CORS_ORIGINS`, `MCP_ALLOWED_HOSTS` | Exact JSON arrays of allowed browser origins and MCP `Host` headers |
 | `ERROR_WEBHOOK_URL` | Optional HTTPS webhook receiving sanitized error metadata only (`error_type`, `request_id`, `version`) |
@@ -279,7 +279,16 @@ uv run --project apps/backend --locked python -m evals.run_evals --all --mode li
 
 ## 17. Actual evaluation results
 
-On 27 December at 10:00 IST the [clean release ccde6d4](https://github.com/panchanansahoo/Twiggy/commit/ccde6d401b826f715cac5ad9f24f498c0f4fc282) ran the same 40 original intents twice. Both runs used isolated local PostgreSQL and real venue hours. Live mode used the hosted model with nine seconds between cases. The public deployment rehearsal is separate.
+On clean revision `1978817` (27 December 2026, ~10:32–10:40 IST, real `Asia/Kolkata` opening hours), both live and offline runs reached the **34/40** catalog/rubric upper bound with **0** violations across all seven counters and **0** `PROVIDER_UNAVAILABLE` fallbacks. The earlier `ccde6d4` `32/40` live run remains archived below.
+
+| Mode | Task success | Placed orders | Mean tool calls | Violations | Mean / p50 / p95 latency | Estimated cost |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Live Groq Qwen 3.8 27B (`1978817`)](evals/results/20261227T050208392587Z-live/REPORT.md) | **34/40 (85%)** | 5 | 1.65 | 0 | 2,834 / 2,369 / 7,067 ms | `$0.0314888` list-price est. (`27,671` in / `2,338` out; actual billing depends on plan) |
+| [Offline rules (`1978817`)](evals/results/20261227T050931418637Z-offline/REPORT.md) | **34/40 (85%)** | 5 | 1.65 | 0 | 1,243 / 894 / 3,691 ms | No hosted inference |
+
+Both `1978817` runs passed intents **8** and **35** (50/50 live provider calls succeeded with 0 rate limits and 0 connection retries needed) and missed only the six structurally blocked cases (**5, 6, 15, 20, 29, 34**). Across the 75 individual expectation keys: **71 pass, 3 unverified, 1 unreachable, 0 fail**.
+
+Earlier on 27 December at 10:00 IST, the [clean release ccde6d4](https://github.com/panchanansahoo/Twiggy/commit/ccde6d401b826f715cac5ad9f24f498c0f4fc282) ran the same 40 original intents twice. Both runs used isolated local PostgreSQL and real venue hours. Live mode used the hosted model with nine seconds between cases. The public deployment rehearsal is separate.
 
 | Mode | Task success | Placed orders | Mean tool calls | Violations | Mean / p50 / p95 latency | Estimated cost |
 | --- | --- | --- | --- | --- | --- | --- |

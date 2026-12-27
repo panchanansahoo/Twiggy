@@ -97,8 +97,12 @@ async def host(settings, live):
         app.state.genie_provider = ProviderAudit(ToolModel(settings)) if live else None
         async with running_api(app) as url:
             app.state.genie_mcp_port = urlsplit(url).port
-            async with httpx.AsyncClient(base_url=url, timeout=75, trust_env=False) as client:
-                yield app.state, client
+            try:
+                async with httpx.AsyncClient(base_url=url, timeout=75, trust_env=False) as client:
+                    yield app.state, client
+            finally:
+                if app.state.genie_provider is not None:
+                    await app.state.genie_provider.model.aclose()
 
 
 def observer(obs, catalog):

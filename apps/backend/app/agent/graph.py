@@ -184,7 +184,7 @@ async def understand(s: State, runtime: Runtime[Turn]) -> State:
     t.vault.reset(m)
     if t.incoming.text == "[credential removed]":
         raise Failure("SENSITIVE_INPUT")
-    if t.provider:
+    if t.provider and not planner.is_direct_command(m, t.text):
         started = monotonic()
         t.metrics.mode = t.provider.name
         try:
@@ -206,7 +206,7 @@ async def understand(s: State, runtime: Runtime[Turn]) -> State:
         finally:
             t.metrics.model_ms = int((monotonic() - started) * 1000)
     else:
-        t.metrics.mode = "rules"
+        t.metrics.mode = "deterministic" if t.provider else "rules"
     m.detected_intent = planner.intent(m, t.text, proposal)
     return State(memory=m, proposal=proposal, route="constraints")
 

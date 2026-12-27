@@ -58,10 +58,12 @@ class Settings(BaseSettings):
     travel_speed_kmh: int = Field(default=20, ge=1, le=120)
     travel_road_factor: float = Field(default=1.0, ge=1.0, le=3.0)
     travel_buffer_minutes: int = Field(default=0, ge=0, le=60)
-    genie_provider: Literal["groq", "gemini"] = "groq"
-    genie_model: str = Field(default="", max_length=100, pattern=r"^[a-zA-Z0-9._/-]*$")
+    genie_provider: Literal["groq", "gemini", "openrouter", "ollama"] = "groq"
+    genie_model: str = Field(default="", max_length=100, pattern=r"^[a-zA-Z0-9._:/-]*$")
     groq_api_key: SecretStr = SecretStr("")
     gemini_api_key: SecretStr = SecretStr("")
+    openrouter_api_key: SecretStr = SecretStr("")
+    ollama_base_url: str = Field(default="http://127.0.0.1:11434/v1", max_length=200)
     genie_tool_limit: int = Field(default=6, ge=1, le=12)
     genie_timeout_seconds: float = Field(default=8, ge=0.1, le=20)
     genie_mcp_port: int = Field(default=8000, ge=1, le=65535)
@@ -121,6 +123,22 @@ class Settings(BaseSettings):
             and not self.postgres_password.get_secret_value().strip()
         ):
             raise ValueError("Set POSTGRES_URL or a nonempty POSTGRES_PASSWORD")
+
+    @field_validator("ollama_base_url")
+    @classmethod
+    def check_ollama_url(cls, value: str) -> str:
+        raw = value.strip().rstrip("/")
+        parts = urlsplit(raw)
+        if (
+            parts.scheme not in ("http", "https")
+            or parts.hostname not in ("127.0.0.1", "localhost", "::1")
+            or parts.username is not None
+            or parts.password is not None
+            or parts.query
+            or parts.fragment
+        ):
+            raise ValueError("OLLAMA_BASE_URL must be a loopback HTTP(S) URL without credentials")
+        return raw
 
     @field_validator("cors_origins")
     @classmethod

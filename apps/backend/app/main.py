@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.routing import Route
 
-from app.agent.provider import configured_provider
+from app.agent.provider import ToolModel, configured_provider
 from app.api import cart, chat, discovery, groups, identity, orders, tracking, trust
 from app.api.probes import router
 from app.core.config import Settings
@@ -32,6 +32,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             async with mcp.manager.run(), scheduler(database.sessions, config):
                 yield
         finally:
+            if isinstance(app.state.genie_provider, ToolModel):
+                await app.state.genie_provider.aclose()
             await database.close()
 
     app = FastAPI(title="Twiggy Genie API", version="1.0.0", lifespan=lifespan)

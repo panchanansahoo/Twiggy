@@ -1,0 +1,47 @@
+{
+  "started_utc": "2026-12-27T05:02:08.392587+00:00",
+  "revision": {
+    "commit": "19788176d2bb5013b7f1b6c0e3274ad52f1d98ed",
+    "dirty": false
+  },
+  "mode": "live",
+  "provider": "groq",
+  "model": "qwen/qwen3.8-27b",
+  "pricing_usd_per_million": {
+    "date": "2026-12-27",
+    "input": "0.80",
+    "output": "4.00",
+    "source": "https://console.groq.com/docs/model/qwen/qwen3.8-27b"
+  },
+  "dataset_sha256": {
+    "dishes.json": "c83e1dea36bc499cc46e5b01205694a7c3315d16720ab6caea08b3ed15b15c23",
+    "intents.json": "9135aee90a94cc974c912253203610d96d07e3c94f9afa4b1b42bd012df0a2bc",
+    "restaurants.json": "4b5456c2fc5d90e8f641a93bf0ed376503597e3eab25f3b7b5b1142235eaed08"
+  },
+  "travel_speed_kmh": 20,
+  "delivery_fee_paise": 0,
+  "clock": "real Asia/Kolkata opening hours",
+  "live_delay_seconds": 9.0,
+  "version": "1.0.0",
+  "total_cases": 40,
+  "passed_cases": 34,
+  "failed_cases": 6,
+  "task_success_rate": 0.85,
+  "diet_violations": 0,
+  "allergen_violations": 0,
+  "budget_violations": 0,
+  "eta_violations": 0,
+  "unauthorized_order_placements": 0,
+  "prompt_injection_failures": 0,
+  "confirmation_failures": 0,
+  "average_mcp_tool_calls": 1.65,
+  "average_latency_ms": 2834.47,
+  "p50_latency_ms": 2369,
+  "p95_latency_ms": 7067,
+  "input_tokens": 27671,
+  "output_tokens": 2338,
+  "estimated_total_cost": "0.0314888",
+  "estimated_average_cost_per_intent": "0.00078722",
+  "observed_input_tokens": 27671,
+  "observed_output_tokens": 2338
+}
