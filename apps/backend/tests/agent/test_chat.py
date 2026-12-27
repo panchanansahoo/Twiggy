@@ -76,6 +76,40 @@ class Chat:
         return body
 
 
+async def test_no_match_alternatives_need_consent_and_keep_limits(http: httpx.AsyncClient) -> None:
+    c = Chat(http, await token(http))
+    question = await c.ask("Show mooncakez under ₹350 without peanuts")
+    assert question["kind"] == "clarification" and question["message"].count("?") == 1
+    assert "other dishes" in question["message"]
+    assert question["metrics"]["tool_calls"] == 1
+    options = await c.ask("Yes, please.")
+    assert options["kind"] == "options" and options["data"]["dishes"]
+    assert all(
+        d["price_paise"] < 35000 and d["veg_type"] == "veg" and "peanut" not in d["allergens"]
+        for d in options["data"]["dishes"]
+    )
+    assert not (await http.get("/api/cart", headers=c.headers)).json()["items"]
+    blocked = await c.ask("add D0010")
+    assert "ALLERGEN_CONFLICT" in blocked["errors"]
+
+
+async def test_unavailable_venue_cannot_reuse_an_approval(http: httpx.AsyncClient) -> None:
+    c = Chat(http, await token(http))
+    await c.ask("add D0001")
+    review = await c.ask("checkout")
+    for choice in ["no", "stale", "confirm order"]:
+        question = await c.ask("Order from Missing Cafe 999")
+        assert question["kind"] == "clarification" and "other dishes" in question["message"]
+        answer = (
+            await c.ask("yes", review["message_id"]) if choice == "stale" else await c.ask(choice)
+        )
+        assert (
+            answer["kind"] in {"declined", "clarification"} and not answer["metrics"]["tool_calls"]
+        )
+    assert (await http.get("/api/orders", headers=c.headers)).json()["total"] == 0
+    assert (await http.get("/api/cart", headers=c.headers)).json()["items"][0]["dish_id"] == "D0001"
+
+
 async def test_journey(http: httpx.AsyncClient, api: FastAPI) -> None:
     c = Chat(http, await token(http))
     options = await c.ask("Show menu R001 under ₹900")

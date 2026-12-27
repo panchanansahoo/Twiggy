@@ -1,5 +1,12 @@
 # Project progress
 
+## Live evaluation recovery · 27 December 2026
+
+- Traced failures 8 and 35 to provider connection establishment. Added one bounded retry before transmission and retained the original model deadline. No chat POST, Commerce operation or partially received response is replayed.
+- For unavailable queries, Genie asks before broadening the search and retains safety constraints. A “yes” to alternatives can only search. Two PostgreSQL regressions cover preserved exclusions and stale checkout decisions.
+- The independent [feasibility audit](evals/feasibility.py) found six blockers even with all menus considered. Case 5 has a ₹400 cap, case 6 names an absent venue, 15/29 lack local chicken biryani and 20/34 lack a local Desserts venue. All 40 cases, scores and original failures remain intact.
+- The existing Groq account had insufficient remaining GPT-OSS requests for a full rerun. A process-local Qwen override passed live tool discovery. The production model configuration is unchanged. Twelve framework checks, Ruff and strict typing passed.
+
 ## Daytime release checks · 27 December 2026 IST
 
 - On the [public deployment](https://twiggy-genie-liart-six.vercel.app/genie), Groq handled the ₹300 spicy vegetarian Hinglish request and the milder follow-up. A peanut-excluding diner selected a ₹148 option. Order history stayed empty until a message-bound approval. A single order appeared, the receipt reflected the exclusions and the test order was cancelled. MCP Inspector CLI 2.20.0 also listed tools, read a cart and searched on Render. Its disposable session was revoked.

@@ -1,5 +1,9 @@
 # Genie chat API · v0.15.0
 
+After a dish or cuisine search with no eligible match, Genie can ask whether to search for other dishes. A plain affirmative reply starts a read-only search. Dietary restrictions, allergens, spending limits, city, delivery time and any same-restaurant constraint still apply. A stale checkout decision cannot authorize this search or an order. A closure-only response explains the hours.
+
+The model adapter permits one retry for connection establishment failure inside the original turn deadline. Timeouts while reading a response, write failures and HTTP responses do not trigger that retry. This does not retry any user chat POST, MCP call or checkout.
+
 See [voice ordering and multilingual conversation](VOICE.md) for English, Hindi, Hinglish and Bengali support, browser speech input/output, and safety guarantees. Voice transcripts always enter as editable text with `input_mode: "voice"` and cannot approve checkouts or meal additions.
 
 See [meal preferences](PREFERENCES.md) for personalized discovery, history and usual meals. A `usual` assistant message accepts a separate `yes` bound by `reply_to` for a cart edit only. No offer digest or past receipt is supplied to the planner.

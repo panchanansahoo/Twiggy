@@ -268,6 +268,8 @@ Enforced inside `apps/backend/app/guardrails/` and `apps/backend/app/services/`,
 
 ## 16. Evaluation methodology
 
+To check which requests the snapshot can support, run `uv run --project apps/backend --locked python -m evals.feasibility`. This read-only check runs independently of chat and grading. It finds six structural blockers. The maximum under the current catalog and scoring rules is **34/40**. Scores below keep the original denominator of 40.
+
 [evals/run_evals.py](evals/run_evals.py) executes the official 40 source intents unchanged through the real chat API, LangGraph graph, authenticated loopback Streamable HTTP MCP server, and isolated PostgreSQL schemas. It records tool traces, latency percentiles, provider token usage, dated cost estimates (`evals/fixtures/pricing.json`), and independently inspects persisted carts and orders. Offline rule mode and hosted LLM mode are strictly separated and archived under [evals/results/](evals/results/README.md).
 
 ```bash

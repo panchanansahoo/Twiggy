@@ -141,6 +141,32 @@ async def understand(s: State, runtime: Runtime[Turn]) -> State:
                 data=view.model_dump(mode="json"),
                 message="\n".join(streaming.lines(view)),
             )
+    if m.pending_clarification == "other_options" and t.incoming.decision:
+        t.vault.reset(m)
+        m.pending_clarification = None
+        m.pending_quantity = None
+        if t.incoming.decision == "decline":
+            m.detected_intent = "clarify"
+            return State(
+                memory=m, route="respond", kind="declined", message="I left your cart unchanged."
+            )
+        # Only a plain reply can broaden a search. Never repurpose a checkout
+        # button, stale message or placement instruction as consent.
+        if t.incoming.reply_to or t.incoming.text.strip().casefold().rstrip(".!।") not in {
+            "yes",
+            "yes please",
+            "yes, please",
+            "हाँ",
+            "हां",
+            "haan",
+            "হ্যাঁ",
+            "জি হ্যাঁ",
+        }:
+            raise Ask("What would you like to do next?")
+        m.active_constraints.query = None
+        m.preferred_cuisine = None
+        m.detected_intent = "search"
+        return State(memory=m, route="clarify")
     # An approval is never inferred by the model. Any unrelated turn retires the old prompt.
     if t.incoming.decision == "approve" and m.pending_clarification in {"fresh", "cheaper"}:
         # A yes to a clarification can only read options or issue a new review.

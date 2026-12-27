@@ -1,5 +1,6 @@
 """Groq and Gemini through their OpenAI-compatible tool-calling HTTP interfaces."""
 
+import asyncio
 import json
 from typing import Literal, Protocol
 
@@ -35,6 +36,7 @@ class Prediction(BaseModel):
     proposal: Proposal
     input_tokens: int = Field(ge=0)
     output_tokens: int = Field(ge=0)
+    connection_retries: int = Field(default=0, ge=0, le=1)
 
 
 class Provider(Protocol):
@@ -78,12 +80,25 @@ class ToolModel:
             "tool_choice": "required",
             "temperature": 0,
         }
-        async with httpx.AsyncClient(timeout=self.timeout, trust_env=False) as client:
-            response = await client.post(
-                self.url,
-                json=request,
-                headers={"Authorization": "Bearer " + self.key.get_secret_value()},
-            )
+        headers = {"Authorization": "Bearer " + self.key.get_secret_value()}
+        retries = 0
+        # A connection failure precedes request transmission. Never replay a sent
+        # request, a model response, a client chat POST or a Commerce operation.
+        async with (
+            asyncio.timeout(self.timeout),
+            httpx.AsyncClient(timeout=self.timeout, trust_env=False) as client,
+        ):
+            try:
+                response = await client.post(
+                    self.url,
+                    json=request,
+                    headers=headers,
+                    timeout=httpx.Timeout(self.timeout, connect=self.timeout / 3),
+                )
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                retries = 1
+                await asyncio.sleep(min(0.2, self.timeout / 10))
+                response = await client.post(self.url, json=request, headers=headers)
             response.raise_for_status()
             result = response.json()
         calls = result["choices"][0]["message"]["tool_calls"]
@@ -93,6 +108,7 @@ class ToolModel:
             proposal=Proposal.model_validate_json(calls[0]["function"]["arguments"]),
             input_tokens=result["usage"]["prompt_tokens"],
             output_tokens=result["usage"]["completion_tokens"],
+            connection_retries=retries,
         )
 
 

@@ -1,4 +1,10 @@
 {
+  "groq/qwen/qwen3.8-27b": {
+    "date": "2026-12-27",
+    "input": "0.80",
+    "output": "4.00",
+    "source": "https://console.groq.com/docs/model/qwen/qwen3.8-27b"
+  },
   "groq/openai/gpt-oss-120b": {
     "date": "2026-12-27",
     "input": "0.33",

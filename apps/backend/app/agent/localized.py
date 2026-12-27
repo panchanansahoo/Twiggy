@@ -5,6 +5,11 @@ from typing import Any
 from app.agent.streaming import money
 
 _QUESTIONS = {
+    "No match on open menus here. Should I look for other dishes within your limits?": (
+        "अभी खुले रेस्तराँ में यह नहीं मिला। आपकी शर्तों के अनुसार दूसरे व्यंजन ढूँढूँ?",
+        "Abhi khule restaurants mein yeh nahi mila. Aapki limits mein doosre dishes dikhaun?",
+        "এখন খোলা রেস্তোরাঁয় এটি মেলেনি। আপনার শর্ত মেনে অন্য খাবার খুঁজব?",
+    ),
     "No matching restaurant is open right now. What else should I look for?": (
         "अभी इस पसंद का कोई रेस्तरां खुला नहीं है। और क्या ढूँढूँ?",
         "Abhi koi matching restaurant khula nahi hai. Aur kya dikhaun?",

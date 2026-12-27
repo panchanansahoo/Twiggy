@@ -70,9 +70,10 @@ class ProviderAudit:
             )
             self.calls.append({"error": reason})
             raise
-        self.calls.append(
-            {"input_tokens": result.input_tokens, "output_tokens": result.output_tokens}
-        )
+        usage = {"input_tokens": result.input_tokens, "output_tokens": result.output_tokens}
+        if result.connection_retries:
+            usage["connection_retries"] = result.connection_retries
+        self.calls.append(usage)
         return result
 
 

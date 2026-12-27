@@ -237,3 +237,7 @@ External clients request tokens and connect to Streamable HTTP directly on Rende
 ### 086. Separate receipts, scenario previews and regression evidence
 
 Personal certificates require a personal checkout snapshot with recorded dietary restrictions and budget fields. A group review carries member-specific checks and cannot supply a personal certificate. The Safety Lab runs a hypothetical policy decision without a write. Only the active scenario can display its verdict. The saved regression totals come from the executable safety register bundled with that release. They do not measure the current availability of checkout or inference.
+
+### 087. Bound inference retries and require consent for alternatives
+
+Only connection establishment failures permit a single additional inference attempt. The same deadline bounds both attempts. A mixed search rejection cannot establish that closing hours explain the whole result. Offer a new search and require explicit permission before broadening the dish or cuisine. Old approvals never carry over. The separate catalog feasibility check cannot feed the graph or alter grading.

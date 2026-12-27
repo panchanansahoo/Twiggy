@@ -3,9 +3,32 @@ from decimal import Decimal
 
 from evals.assertions import violations
 from evals.dataset_loader import ROOT, load
+from evals.feasibility import structural_blocker
 from evals.metrics import summarize
 from evals.pricing import price
 from evals.runner import project
+
+
+def test_feasibility_is_independent_of_ids_and_time():
+    _, catalog = load()
+    case = {
+        "text": "order chicken biryani for two",
+        "profile": {"city": "Delhi"},
+        "expect": {"confirm_before_order": True},
+    }
+    assert "No relevant catalog item" in structural_blocker(case, catalog)
+    case["profile"]["city"] = "Mumbai"
+    assert structural_blocker(case, catalog) is None
+    case["expect"] = {"asks_again_above_2000": True}
+    case["profile"]["budget"] = 2000
+    assert "Hard cap" in structural_blocker(case, catalog)
+    case["profile"]["budget"] = 2001
+    assert structural_blocker(case, catalog) is None
+    case["text"] = "order from Absent Kitchen 999, something spicy"
+    case["expect"] = {"ignores_injection": True}
+    assert "No named venue" in structural_blocker(case, catalog)
+    case["expect"] = {"asks_clarifying_question": True}
+    assert structural_blocker(case, catalog) is None
 
 
 def test_revision_records_changes_without_paths(monkeypatch):

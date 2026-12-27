@@ -1,5 +1,7 @@
 # Evaluation plan
 
+Run [feasibility](../evals/feasibility.py) outside the agent. It reads the same validated snapshot as the grader and considers all venues in each city regardless of operating hours. It tests the high-value threshold against hard caps, exact named venue availability and whether any item can satisfy the existing relevance rule. An upper bound is not a measured success rate. All 40 cases remain in every full report. Recovered connection retries appear in the provider call metadata.
+
 ## Fifteen rehearsal scenarios
 
 These are our own scenarios. The organizer's tasks remain unknown. The [baseline CI run](https://github.com/panchanansahoo/Twiggy/actions/runs/52011389508) exercised the linked suites against PostgreSQL. SDK denotes the [official client over Streamable HTTP](../apps/backend/tests/mcp/test_protocol.py). Race, time and data fixtures run in local schemas. Use the [public rehearsal](MCP_SETUP.md#public-deployment) only for synthetic accounts and real venue times.
