@@ -18,7 +18,7 @@ Safety-critical conversational food ordering platform with deterministic Commerc
 
 ## 1. Project overview
 
-Twiggy Genie separates natural-language understanding from business authority. The LLM (Groq or Gemini) can only propose semantic search/edit intent—every dietary check, allergen exclusion, budget cap, ETA bound, venue opening-hours check, confirmation expiry, and high-value approval (`> ₹2,000`) is enforced deterministically in the shared Commerce service and PostgreSQL database. Both the first-party Genie web app and external MCP assistants call the exact same 16 authenticated MCP tools.
+Twiggy Genie separates natural-language understanding from business authority. The LLM (Groq or Gemini) can only propose semantic search/edit intent—every dietary check, allergen exclusion, budget cap, ETA bound, venue opening-hours check, confirmation expiry, and high-value approval (`> ₹2,000`) is enforced deterministically in the shared Commerce service and PostgreSQL database. Both the first-party Genie web app and external MCP assistants call the exact same 22 authenticated MCP tools.
 
 ## 2. Features
 
@@ -44,7 +44,7 @@ flowchart TD
     User[User Browser / Mobile] --> Web[Next.js App Router on Vercel]
     Web -->|HttpOnly cookie proxy| API[FastAPI Commerce API]
     Web -->|Fetch SSE| Chat[POST /api/chat/stream]
-    External[External MCP Assistant] -->|Bearer Streamable HTTP| MCP["/mcp (16 tools)"]
+    External[External MCP Assistant] -->|Bearer Streamable HTTP| MCP["/mcp (22 tools)"]
     Chat --> Graph[LangGraph Agent]
     Graph <--> LLM[Groq / Gemini Adapter]
     Graph -->|Python MCP SDK| MCP
@@ -79,14 +79,14 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for component, ER, LangGraph, MCP sequenc
 | Service status | `http://127.0.0.1:3000/status` | [`https://twiggy-genie-liart-six.vercel.app/status`](https://twiggy-genie-liart-six.vercel.app/status) (200 OK) |
 | API docs / OpenAPI | `http://127.0.0.1:8000/docs` | [`https://twiggy-genie-api-eqlf.onrender.com/docs`](https://twiggy-genie-api-eqlf.onrender.com/docs) (`v1.0.0`, 50 paths) |
 | Public eval token | `POST http://127.0.0.1:8000/api/eval/token` | `POST https://twiggy-genie-api-eqlf.onrender.com/api/eval/token` (verified 200) |
-| MCP endpoint | `http://127.0.0.1:8000/mcp` | `https://twiggy-genie-api-eqlf.onrender.com/mcp` (16 tools, SDK verified) |
+| MCP endpoint | `http://127.0.0.1:8000/mcp` | `https://twiggy-genie-api-eqlf.onrender.com/mcp` (22 tools, SDK verified) |
 | Health / Readiness | `http://127.0.0.1:8000/health` · `/ready` | [`/health`](https://twiggy-genie-api-eqlf.onrender.com/health) · [`/ready`](https://twiggy-genie-api-eqlf.onrender.com/ready) (both 200 OK) |
 
 Cloud resources:
 - **GitHub:** Public `https://github.com/panchanansahoo/Twiggy` (created `2026-12-26T14:15:47Z`, branch `main`).
 - **Vercel:** Project `twiggy-genie` (`prj_l7rZNDXMJAfxSSAUaEJfQtSJmcpY`, `apps/web`, auto-deploys from `main`).
 - **Render** runs the API and MCP service in Singapore on a free Docker instance. Check [current readiness](https://twiggy-genie-api-eqlf.onrender.com/ready) separately from chat mode.
-- **Supabase:** Project `twiggy-genie-sg` (`hueokkbnulnkwyqqtruw`, `ap-southeast-1` Singapore, PostgreSQL 17.12, Alembic `0011`, RLS locked on all 31 tables with 0 WARN/ERROR advisors, seeded `120` restaurants / `3,000` dishes / `6` cities).
+- **Supabase:** Project `twiggy-genie-sg` (`hueokkbnulnkwyqqtruw`, `ap-southeast-1` Singapore, PostgreSQL 17.12, Alembic `0013`, RLS locked on all 33 tables with 0 WARN/ERROR advisors, seeded `120` restaurants / `3,000` dishes / `6` cities).
 
 <a id="start-with-docker-compose"></a>
 
@@ -163,7 +163,7 @@ Copy [.env.example](.env.example) (or run `python scripts/setup_env.py` to gener
 
 ## 8. Database setup
 
-Migrations `0001` through `0012` create all normalized tables, indexes, opening-hours functions, append-only order journal triggers (with pinned `search_path`), chat checkpoints, meal preferences, collaborative group ordering tables, and single-use account tokens. See [docs/DATABASE.md](docs/DATABASE.md) for the full schema reference.
+Migrations `0001` through `0013` create all normalized tables, indexes, opening-hours functions, append-only order journal triggers (with pinned `search_path`), chat checkpoints, meal preferences, collaborative group ordering tables, single-use account tokens, owner-scoped soft memories, and sanitized conversation summaries. See [docs/DATABASE.md](docs/DATABASE.md) for the full schema reference.
 
 ```bash
 cd apps/backend

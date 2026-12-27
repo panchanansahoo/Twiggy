@@ -32,7 +32,7 @@ flowchart TD
         MW["CORS, Correlation ID, Rate Limits, Error Handler"]
         REST["REST Routers: identity, discovery, cart, orders, tracking, chat, groups"]
         SSE["SSE Streams: chat/stream, orders/events, groups/events"]
-        MCP["Streamable HTTP Server (/mcp, 16 tools)"]
+        MCP["Streamable HTTP Server (/mcp, 22 tools)"]
         Agent["LangGraph Agent + Language Normalizer"]
         Services["Shared Commerce Services & Guardrails"]
         Sim["Order Simulator (embedded or python -m app.workers)"]
