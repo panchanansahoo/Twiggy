@@ -28,7 +28,7 @@ For a returning user, [create a test account](https://twiggy-genie-liart-six.ver
 | --- | --- |
 | Live | Guest and account access, catalog search, Genie chat, cart edits, approved checkout, order tracking, groups, meal memory and 22 authenticated MCP tools |
 | Simulated | Payment, delivery and order state changes. Checkout never charges money or dispatches a courier. |
-| Conditional | Speech depends on browser and device support. Automated tests simulate speech. Hosted inference can fall back to rules. The deployed memory search uses lexical matching. |
+| Conditional | Speech depends on browser and device support. Automated tests simulate speech. Hosted inference can fall back to rules. Deployed memory search uses `pinecone` (`llama-text-embed-v2` + Serverless REST) with `lexical` fallback when unconfigured. |
 | Unavailable in the public UI | Password recovery and email verification require a delivery integration. |
 
 ### AI usage log
@@ -102,7 +102,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for component, ER, LangGraph, MCP sequenc
 | Genie chat & voice | `http://127.0.0.1:3000/genie` | [`https://twiggy-genie-liart-six.vercel.app/genie`](https://twiggy-genie-liart-six.vercel.app/genie) |
 | Group ordering | `http://127.0.0.1:3000/groups` | [`https://twiggy-genie-liart-six.vercel.app/groups`](https://twiggy-genie-liart-six.vercel.app/groups) |
 | Service status | `http://127.0.0.1:3000/status` | [`https://twiggy-genie-liart-six.vercel.app/status`](https://twiggy-genie-liart-six.vercel.app/status) (200 OK) |
-| API docs / OpenAPI | `http://127.0.0.1:8000/docs` | [`https://twiggy-genie-api-eqlf.onrender.com/docs`](https://twiggy-genie-api-eqlf.onrender.com/docs) (`v1.0.0`, 50 paths) |
+| API docs / OpenAPI | `http://127.0.0.1:8000/docs` | [`https://twiggy-genie-api-eqlf.onrender.com/docs`](https://twiggy-genie-api-eqlf.onrender.com/docs) (`v1.0.0`, 56 paths) |
 | Public eval token | `POST http://127.0.0.1:8000/api/eval/token` | `POST https://twiggy-genie-api-eqlf.onrender.com/api/eval/token` (verified 200) |
 | MCP endpoint | `http://127.0.0.1:8000/mcp` | `https://twiggy-genie-api-eqlf.onrender.com/mcp` (22 tools, SDK verified) |
 | Health / Readiness | `http://127.0.0.1:8000/health` · `/ready` | [`/health`](https://twiggy-genie-api-eqlf.onrender.com/health) · [`/ready`](https://twiggy-genie-api-eqlf.onrender.com/ready) (both 200 OK) |
