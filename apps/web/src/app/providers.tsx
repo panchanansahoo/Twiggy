@@ -16,7 +16,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { api, explain, type Cart, type Profile } from "@/lib/shop";
+import { api, explain, Problem, type Cart, type Profile } from "@/lib/shop";
 import { Frame } from "@/components/frame";
 
 type Shop = {
@@ -54,8 +54,20 @@ function Session({ children }: { children: ReactNode }) {
   const router = useRouter();
   const auth = useQuery({
     queryKey: ["profile"],
-    queryFn: () => api<Profile | null>("session"),
+    queryFn: ({ signal }) =>
+      api<Profile | null>(
+        "session",
+        "GET",
+        undefined,
+        AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+      ),
     enabled: path !== "/status",
+    // Only the read-only session check can retry while the server wakes.
+    retry: (failures, error) =>
+      failures < 8 &&
+      ((error instanceof Problem && error.code === "BACKEND_STARTING") ||
+        error.name === "TimeoutError"),
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 12_000),
   });
   function changeUser(user: Profile | null) {
     queue.current = "";
@@ -84,6 +96,7 @@ function Session({ children }: { children: ReactNode }) {
   const boot = useQuery({
     queryKey: ["guest"],
     // This is a POST creating a new owner. Never repeat it on focus or reconnect.
+    retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     enabled: !!(browse && auth.data === null && !expired),
@@ -165,7 +178,7 @@ function Session({ children }: { children: ReactNode }) {
       window.removeEventListener("twiggy-expired", end);
     };
   }, [db]);
-  const error = auth.error || boot.error;
+  const error = auth.error || (browse && !profile && boot.error);
   const state: Shop = {
     profile,
     changeUser,
@@ -194,6 +207,13 @@ function Session({ children }: { children: ReactNode }) {
     reload: () => {
       if (expired) {
         router.push("/login");
+        return;
+      }
+      if (boot.error && !profile) {
+        // A lost response may already have set the HttpOnly cookie.
+        void auth.refetch().then(({ data, isSuccess }) => {
+          if (isSuccess && data === null) void boot.refetch();
+        });
         return;
       }
       void db.invalidateQueries();

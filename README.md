@@ -8,7 +8,7 @@
 
 1. Send `POST https://twiggy-genie-api-eqlf.onrender.com/api/eval/token` with JSON `{"city":"Mumbai","diet":"veg","allergens":["peanuts"],"budget":500}`. Each call creates a fresh diner.
 2. Connect to `https://twiggy-genie-api-eqlf.onrender.com/mcp` over Streamable HTTP with `Authorization: Bearer <token>`. Keep the same token for the whole order.
-3. Allow time for the free server to wake. The venue clock follows IST. Pick a city with open restaurants for checkout.
+3. Allow time for the free server to wake. The web app retries its read-only session check before creating a guest. If startup stalls, choose **Retry** to check for an existing session first. The venue clock follows IST. Pick a city with open restaurants for checkout.
 
 Safety-critical conversational food ordering platform with deterministic Commerce guardrails, an authenticated **Streamable HTTP MCP server (`/mcp`)**, a **LangGraph** ordering agent, **English/Hindi/Hinglish/Bengali voice ordering**, **preference memory**, **collaborative group ordering**, and a responsive **Next.js** web application.
 

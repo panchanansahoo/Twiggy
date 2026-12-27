@@ -80,7 +80,34 @@ async function handle(req: NextRequest, context: Context) {
   const login = guest || path === "auth/signup" || path === "auth/login";
   const session = path === "session";
   const token = req.cookies.get(cookie)?.value;
-  if (session && !token) return NextResponse.json(null, { headers });
+  const base = process.env.TWIGGY_INTERNAL_URL || apiBase;
+  const signal = session && req.method === "GET"
+    ? AbortSignal.any([req.signal, AbortSignal.timeout(10_000)])
+    : req.signal;
+  if (session && !token) {
+    // Warm the API with a read before the browser's one-shot guest POST.
+    // A hosting provider may return a 200 HTML startup page instead of JSON.
+    if (req.method === "GET") {
+      try {
+        const ready = await fetch(base + "/ready", {
+          cache: "no-store",
+          redirect: "error",
+          signal,
+        });
+        if (ready.status === 429) return fail(429, "RATE_LIMITED");
+        if (ready.status >= 400 && ready.status < 500)
+          return fail(ready.status);
+        const result = ready.ok ? await ready.json() : null;
+        if (result?.status !== "ready" || result.database !== "ok")
+          return fail(503, "BACKEND_STARTING");
+      } catch {
+        return req.signal.aborted
+          ? fail(499, "REQUEST_ABORTED")
+          : fail(503, "BACKEND_STARTING");
+      }
+    }
+    return NextResponse.json(null, { headers });
+  }
   if (!token && !login && !publicTrust) return fail(401);
   let body: string | undefined;
   if (req.method !== "GET" && req.method !== "HEAD") {
@@ -103,18 +130,14 @@ async function handle(req: NextRequest, context: Context) {
     headers["Cache-Control"] = "no-store, no-transform";
   }
   if (target === "chat") auth.Accept = "application/x-ndjson";
-  const address =
-    (process.env.TWIGGY_INTERNAL_URL || apiBase) +
-    "/api/" +
-    target +
-    req.nextUrl.search;
+  const address = base + "/api/" + target + req.nextUrl.search;
   try {
     const upstream = await fetch(address, {
       headers: auth,
       method: req.method,
       redirect: "error",
       cache: "no-store",
-      signal: req.signal,
+      signal,
       body,
     });
     if (login && upstream.ok) {
@@ -125,7 +148,7 @@ async function handle(req: NextRequest, context: Context) {
       if (guest || path === "auth/login" || path === "auth/signup") {
         try {
           const profileRes = await fetch(
-            (process.env.TWIGGY_INTERNAL_URL || apiBase) + "/api/profile",
+            base + "/api/profile",
             {
               headers: {
                 Authorization: "Bearer " + access,

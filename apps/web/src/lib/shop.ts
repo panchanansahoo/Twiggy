@@ -182,8 +182,10 @@ export async function send(
     const rawCode =
       typeof data?.error?.code === "string" ? data.error.code : undefined;
     const code =
-      res.status === 503 &&
-      (!rawCode || rawCode === "UNAVAILABLE" || rawCode === "BACKEND_STARTING")
+      ((path === "guest" || path === "session") &&
+        (res.status === 502 || res.status === 504)) ||
+      (res.status === 503 &&
+        (!rawCode || rawCode === "UNAVAILABLE" || rawCode === "BACKEND_STARTING"))
         ? "BACKEND_STARTING"
         : (rawCode ?? "NETWORK");
     throw new Problem(
@@ -195,6 +197,8 @@ export async function send(
           : undefined,
     );
   }
+  if (path === "session" && !res.headers.get("content-type")?.includes("application/json"))
+    throw new Problem("BACKEND_STARTING");
   return res;
 }
 export async function api<T>(

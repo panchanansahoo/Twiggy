@@ -425,10 +425,10 @@ test("truncated SSE never enables decisions or replays messages", async ({
   expect(posts).toBe(1);
 });
 
-test("503 wake-up shows a cold-start message distinct from offline errors", async ({
+test("guest 503 wake-up shows a cold-start message distinct from offline errors", async ({
   page,
 }) => {
-  await page.route("**/api/session", (route) =>
+  await page.route("**/api/guest", (route) =>
     route.fulfill({
       status: 503,
       json: { error: { code: "BACKEND_STARTING" } },
@@ -441,8 +441,8 @@ test("503 wake-up shows a cold-start message distinct from offline errors", asyn
     ),
   ).toBeVisible();
 
-  await page.unroute("**/api/session");
-  await page.route("**/api/session", (route) =>
+  await page.unroute("**/api/guest");
+  await page.route("**/api/guest", (route) =>
     route.fulfill({
       status: 503,
       contentType: "text/html",
@@ -456,8 +456,8 @@ test("503 wake-up shows a cold-start message distinct from offline errors", asyn
     ),
   ).toBeVisible();
 
-  await page.unroute("**/api/session");
-  await page.route("**/api/session", (route) => route.abort());
+  await page.unroute("**/api/guest");
+  await page.route("**/api/guest", (route) => route.abort());
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(
     page.getByText("Couldn’t reach Twiggy. Check your connection and try again."),

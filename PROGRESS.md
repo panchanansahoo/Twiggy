@@ -1,5 +1,10 @@
 # Project progress
 
+## Web startup recovery · 28 December 2026 IST
+
+- **F01, F04, UX01, UX02.** The public homepage loaded while API readiness and a proxied read timed out. On the previous build, simulated HTTP 502 and 504 responses reproduced “Couldn’t reach Twiggy” in both new browser checks. The anonymous session lookup now waits for a healthy database via the existing `GET /ready` probe. Only session reads get bounded startup retries. A manual retry after a lost guest response checks the cookie before issuing another guest request. Chat, checkout and approval handling are unchanged.
+- **Verification.** A clean frontend build with the startup changes passed lint, type checking, all 19 routes and 43 Playwright checks. The [startup suite](apps/web/tests/startup.spec.ts) then passed 4/4 including an added proxy test for HTML and unavailable database responses. The separate PostgreSQL and Chrome suite passed 13/13 journeys. The initial two failing browser checks were retained locally. A separate stale local web container was rebuilt with the locked dependencies.
+
 ## Audit bugfixes & resilience hardening · 28 December 2026 IST
 
 - **Deployed & verified live (`1bf8091`, Render `dep-dcomkhmi0phs73bkl9n0`):** Pushed four atomic commits (`074b4fe`, `dc1945c`, `535f906`, `1bf8091`) to `main` and deployed `twiggy-genie-api`. `scripts/verify_deployment.py --city Mumbai --simulate-checkout --chat --high-value` exited **`0`** (`0.48 s` readiness, **22** typed MCP tools, **`groq`** chat, `204000` paise 2-stage challenge with zero orders after stage 1, one simulated order placed and cancelled). Live `/api/memories` confirmed `health=200`, `ready=200`, `mcp_tool_count=22`, **`vector_mode=pinecone`** (already active on Render), CRUD `201`/`200`, and **`422`** rejection on Hindi/Bengali/Hinglish safety terms (`मूंगफली से एलर्जी`, `চিনাবাদাম অ্যালার্জি`, `anda mat dalna`). Vercel returned `200` on `/`, `/genie`, `/status`, `/trust`, `401` on `/api/memories`, and `200` on `/api/trust/summary`. Updated [README.md](README.md) (`pinecone` live memory mode, `56` OpenAPI paths).
