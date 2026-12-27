@@ -6,7 +6,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
 
-from app.api.dependencies import Authenticated, Session, protected
+from app.api.dependencies import (
+    Authenticated,
+    ReadAuthenticated,
+    ReadSession,
+    Session,
+    protected,
+    read_protected,
+)
 from app.events.orders import TERMINAL, stream
 from app.guardrails.errors import Code, Denied
 from app.schemas.tracking import Details, OrderPage, Tracking
@@ -24,12 +31,15 @@ def validate_query(request: Request) -> None:
 router = APIRouter(
     prefix="/api/orders", tags=["Orders"], dependencies=[*protected, Depends(validate_query)]
 )
+read_router = APIRouter(
+    prefix="/api/orders", tags=["Orders"], dependencies=[*read_protected, Depends(validate_query)]
+)
 
 
-@router.get("")
+@read_router.get("")
 async def list_orders(
-    owner: Authenticated,
-    db: Session,
+    owner: ReadAuthenticated,
+    db: ReadSession,
     page: Annotated[int, Query(ge=1, le=2_147_483_647)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> OrderPage:

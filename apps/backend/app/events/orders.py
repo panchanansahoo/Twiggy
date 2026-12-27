@@ -24,7 +24,7 @@ async def stream(
 ) -> AsyncIterator[str]:
     """Never hold a connection while sleeping or while a slow client reads."""
     settings = request.app.state.settings
-    sessions: async_sessionmaker[AsyncSession] = request.app.state.database.sessions
+    sessions: async_sessionmaker[AsyncSession] = request.app.state.database.autocommit_sessions
     heartbeat: float = settings.order_heartbeat_seconds
     poll: float = settings.order_event_poll_seconds
     pending = initial

@@ -21,5 +21,16 @@ async def current_user(
     return await authenticate(request, db)
 
 
+async def current_user_read(
+    request: Request,
+    db: ReadSession,
+    _: Annotated[HTTPAuthorizationCredentials | None, Security(bearer)],
+) -> Principal:
+    # Identical header/token checks on a shared-pool autocommit session (zero BEGIN/ROLLBACK RTT).
+    return await authenticate(request, db)
+
+
 Authenticated = Annotated[Principal, Depends(current_user)]
+ReadAuthenticated = Annotated[Principal, Depends(current_user_read)]
 protected = [Depends(current_user)]
+read_protected = [Depends(current_user_read)]

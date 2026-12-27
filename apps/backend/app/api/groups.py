@@ -6,7 +6,14 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
 
-from app.api.dependencies import Authenticated, Session, protected
+from app.api.dependencies import (
+    Authenticated,
+    ReadAuthenticated,
+    ReadSession,
+    Session,
+    protected,
+    read_protected,
+)
 from app.api.orders import Key
 from app.core.config import Settings
 from app.events.groups import stream as group_stream
@@ -30,6 +37,7 @@ from app.schemas.orders import PlaceResult
 from app.services import groups
 
 router = APIRouter(prefix="/api/groups", tags=["Groups"], dependencies=protected)
+read_router = APIRouter(prefix="/api/groups", tags=["Groups"], dependencies=read_protected)
 ExpectedVersion = Annotated[int | None, Query(ge=1)]
 
 
@@ -38,8 +46,10 @@ def _config(request: Request) -> Settings:
     return settings
 
 
-@router.get("")
-async def list_all(request: Request, user: Authenticated, db: Session) -> list[GroupSummary]:
+@read_router.get("")
+async def list_all(
+    request: Request, user: ReadAuthenticated, db: ReadSession
+) -> list[GroupSummary]:
     return await groups.list_groups(db, _config(request), user)
 
 
@@ -55,8 +65,10 @@ async def join(data: InviteJoin, request: Request, user: Authenticated, db: Sess
     return await groups.join_group(db, _config(request), user, data.token)
 
 
-@router.get("/{group_id}")
-async def get(group_id: UUID, request: Request, user: Authenticated, db: Session) -> GroupView:
+@read_router.get("/{group_id}")
+async def get(
+    group_id: UUID, request: Request, user: ReadAuthenticated, db: ReadSession
+) -> GroupView:
     return await groups.get_group(db, _config(request), user, group_id)
 
 

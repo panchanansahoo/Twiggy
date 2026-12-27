@@ -3,11 +3,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 
-from app.api.dependencies import Authenticated, Session, protected
+from app.api.dependencies import ReadAuthenticated, ReadSession, read_protected
 from app.schemas.discovery import DishView, MenuPage, RestaurantPage, RestaurantView, SearchFilters
 from app.services.discovery import Discovery
 
-router = APIRouter(prefix="/api", dependencies=protected, tags=["Discovery"])
+router = APIRouter(prefix="/api", dependencies=read_protected, tags=["Discovery"])
 RestaurantId = Annotated[str, Path(pattern=r"^R[0-9]{3}$")]
 DishId = Annotated[str, Path(pattern=r"^D[0-9]{4}$")]
 Filters = Annotated[SearchFilters, Query()]
@@ -25,8 +25,8 @@ def now() -> datetime:
 
 async def discovery(
     request: Request,
-    principal: Authenticated,
-    db: Session,
+    principal: ReadAuthenticated,
+    db: ReadSession,
     instant: Annotated[datetime, Depends(now)],
 ) -> Discovery:
     params = request.query_params

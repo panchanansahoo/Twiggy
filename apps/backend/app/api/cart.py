@@ -3,12 +3,20 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from app.api.dependencies import Authenticated, Session, protected
+from app.api.dependencies import (
+    Authenticated,
+    ReadAuthenticated,
+    ReadSession,
+    Session,
+    protected,
+    read_protected,
+)
 from app.guardrails.errors import Code, Denied
 from app.schemas.cart import AccountAdd, CartView, ChangeItem
 from app.services.cart import CartService
 
 router = APIRouter(prefix="/api/cart", tags=["Cart"], dependencies=protected)
+read_router = APIRouter(prefix="/api/cart", tags=["Cart"], dependencies=read_protected)
 
 
 async def current_cart(request: Request, principal: Authenticated, db: Session) -> CartService:
@@ -21,12 +29,21 @@ async def current_cart(request: Request, principal: Authenticated, db: Session) 
     return CartService(db, principal, request.app.state.settings, request.app.state.cart_clock)
 
 
+async def current_cart_read(
+    request: Request, principal: ReadAuthenticated, db: ReadSession
+) -> CartService:
+    if request.query_params:
+        raise Denied(Code.VALIDATION_ERROR)
+    return CartService(db, principal, request.app.state.settings, request.app.state.cart_clock)
+
+
 Service = Annotated[CartService, Depends(current_cart)]
+ReadService = Annotated[CartService, Depends(current_cart_read)]
 ExpectedVersion = Annotated[int | None, Query(ge=0)]
 
 
-@router.get("")
-async def view_cart(service: Service) -> CartView:
+@read_router.get("")
+async def view_cart(service: ReadService) -> CartView:
     """Recalculate the active cart and report any current policy violations."""
     return await service.read()
 
