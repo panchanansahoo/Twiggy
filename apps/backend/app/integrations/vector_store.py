@@ -1,20 +1,17 @@
 """Pinecone Serverless REST client with HMAC owner isolation and zero PII metadata."""
 
-import asyncio
 import hmac
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
-from weakref import WeakKeyDictionary
 
 import httpx
 
-from app.core.config import Settings, build_pinned_webhook_target, resolve_public_webhook
+from app.core.config import Settings, resolve_public_webhook
 from app.core.observability import logger
-from app.integrations.embeddings import CircuitBreaker, read_bounded_json
+from app.integrations.pinned_http import MAX_RESPONSE_BYTES, PinnedJsonClient
 
-MAX_RESPONSE_BYTES = 262_144
 MAX_DELETE_BATCH = 1000
 VectorKind = Literal["memory", "summary"]
 
@@ -38,35 +35,23 @@ class PineconeStore:
             and bool(settings.pinecone_index_host)
         )
         self._key = settings.pinecone_api_key
-        self._secret = settings.jwt_secret.get_secret_value().encode()
+        self._secret = settings.effective_memory_owner_secret
         self.host_url = settings.pinecone_index_host.rstrip("/")
         self.namespace = settings.pinecone_namespace
         self.per_user_namespace = settings.pinecone_namespace_per_user
         self.api_version = settings.pinecone_api_version
         self.timeout = settings.pinecone_timeout_seconds
-        self._breaker = CircuitBreaker()
-        self._clients: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = (
-            WeakKeyDictionary()
-        )
+        self._http = PinnedJsonClient(self.timeout, max_response_bytes=MAX_RESPONSE_BYTES)
+        self._breaker = self._http.breaker
 
     def _client(self) -> httpx.AsyncClient:
-        loop = asyncio.get_running_loop()
-        client = self._clients.get(loop)
-        if client is None or client.is_closed:
-            client = httpx.AsyncClient(
-                timeout=httpx.Timeout(self.timeout, pool=min(1.5, self.timeout / 2)),
-                trust_env=False,
-                follow_redirects=False,
-                limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
-            )
-            self._clients[loop] = client
-        return client
+        return self._http._client()
+
+    def circuit_open(self) -> bool:
+        return self._breaker.is_open()
 
     async def aclose(self) -> None:
-        loop = asyncio.get_running_loop()
-        client = self._clients.pop(loop, None)
-        if client is not None and not client.is_closed:
-            await client.aclose()
+        await self._http.aclose()
 
     def _owner_hash(self, owner: UUID) -> str:
         return owner_digest(self._secret, owner)
@@ -85,23 +70,13 @@ class PineconeStore:
         }
 
     async def _post(self, path: str, body: dict[str, object]) -> dict[str, object]:
-        endpoint = f"{self.host_url}{path}"
-        client = self._client()
-        async with asyncio.timeout(self.timeout):
-            host, port, pinned_ip = await resolve_public_webhook(endpoint)
-            target_url, host_header = build_pinned_webhook_target(endpoint, host, port, pinned_ip)
-            req = client.build_request(
-                "POST",
-                target_url,
-                json=body,
-                headers={**self._headers(), "Host": host_header},
-                extensions={"sni_hostname": host},
-            )
-            response = await client.send(req, stream=True)
-            try:
-                return await read_bounded_json(response, MAX_RESPONSE_BYTES)
-            finally:
-                await response.aclose()
+        return await self._http.post_json(
+            f"{self.host_url}{path}",
+            body,
+            self._headers(),
+            resolver=resolve_public_webhook,
+            client=self._client(),
+        )
 
     def _record_error(self, event: str, exc: BaseException) -> None:
         self._breaker.record_failure(exc)
@@ -129,7 +104,7 @@ class PineconeStore:
         meal: str | None = None,
     ) -> bool:
         """Upsert vector with non-PII routing metadata only. Never stores raw text."""
-        if not self.enabled or self._breaker.is_open():
+        if not self.enabled or not self._breaker.allow_request():
             return False
         metadata: dict[str, object] = {
             "owner_hash": self._owner_hash(owner),
@@ -166,6 +141,8 @@ class PineconeStore:
         except Exception as exc:
             self._record_error("memory.vector_upsert_failed", exc)
             return False
+        finally:
+            self._breaker.release_probe()
 
     async def query(
         self,
@@ -178,7 +155,7 @@ class PineconeStore:
         source: str | None = None,
         category: str | None = None,
     ) -> list[VectorMatch]:
-        if not self.enabled or self._breaker.is_open():
+        if not self.enabled or not self._breaker.allow_request():
             return []
         filters: dict[str, object] = {
             "owner_hash": {"$eq": self._owner_hash(owner)},
@@ -206,6 +183,8 @@ class PineconeStore:
         except Exception as exc:
             self._record_error("memory.vector_query_failed", exc)
             return []
+        finally:
+            self._breaker.release_probe()
         raw_matches = payload.get("matches")
         if not isinstance(raw_matches, list):
             return []
@@ -237,7 +216,7 @@ class PineconeStore:
         return results
 
     async def delete_ids(self, owner: UUID, ids: Sequence[str]) -> bool:
-        if not self.enabled or not ids or self._breaker.is_open():
+        if not self.enabled or not ids or not self._breaker.allow_request():
             return False
         ns = self._namespace(owner)
         try:
@@ -255,9 +234,11 @@ class PineconeStore:
         except Exception as exc:
             self._record_error("memory.vector_delete_failed", exc)
             return False
+        finally:
+            self._breaker.release_probe()
 
     async def delete_owner(self, owner: UUID, fallback_ids: Sequence[str] = ()) -> bool:
-        if not self.enabled or self._breaker.is_open():
+        if not self.enabled or not self._breaker.allow_request():
             return False
         ns = self._namespace(owner)
         body: dict[str, object]
@@ -274,9 +255,12 @@ class PineconeStore:
                 self._breaker.record_success()
                 return True
             if exc.response.status_code == 400 and fallback_ids:
+                self._breaker.release_probe()
                 return await self.delete_ids(owner, fallback_ids)
             self._record_error("memory.vector_delete_owner_failed", exc)
             return False
         except Exception as exc:
             self._record_error("memory.vector_delete_owner_failed", exc)
             return False
+        finally:
+            self._breaker.release_probe()

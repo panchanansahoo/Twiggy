@@ -35,7 +35,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             async with (
                 mcp.manager.run(),
-                scheduler(database.sessions, config, app.state.memory_vectors),
+                scheduler(
+                    database.sessions,
+                    config,
+                    app.state.memory_vectors,
+                    app.state.memory_embedder,
+                ),
             ):
                 yield
         finally:

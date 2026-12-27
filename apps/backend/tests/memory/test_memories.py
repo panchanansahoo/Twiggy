@@ -203,6 +203,8 @@ async def test_rls_enabled_and_lru_pruning_preserves_explicit(
                 MemoryCreate(category="note", polarity="positive", display_text="Pinned fav"),
             )
             base = datetime.now(UTC) - timedelta(hours=300)
+            # 1 explicit + 199 inferred = exact MAX_MEMORIES_PER_USER cap (200).
+            # Inserting one more must prune exactly 1 oldest inferred row, keeping total == 200.
             db.add_all(
                 [
                     UserMemory(
@@ -219,7 +221,7 @@ async def test_rls_enabled_and_lru_pruning_preserves_explicit(
                         last_seen_at=base + timedelta(hours=i),
                         updated_at=base + timedelta(hours=i),
                     )
-                    for i in range(memories.MAX_MEMORIES_PER_USER)
+                    for i in range(memories.MAX_MEMORIES_PER_USER - 1)
                 ]
             )
             await db.commit()
@@ -243,6 +245,7 @@ async def test_rls_enabled_and_lru_pruning_preserves_explicit(
                     select(UserMemory.canonical_key).where(UserMemory.user_id == owner)
                 )
             ).all()
+            assert len(remaining) == memories.MAX_MEMORIES_PER_USER
             assert "term:item000" not in remaining
             assert any("pinned fav" in k for k in remaining)
         finally:
@@ -254,14 +257,216 @@ async def test_rls_enabled_and_lru_pruning_preserves_explicit(
             await db.commit()
 
 
+async def test_retry_pending_vectors_and_summary_tie_break(
+    api: FastAPI, seeded_engine: AsyncEngine
+) -> None:
+    from sqlalchemy import delete as sa_delete
+    from sqlalchemy import select
+
+    from app.models.catalog import City, Diet
+    from app.models.conversation import Conversation
+    from app.models.identity import User, UserProfile
+    from app.schemas.memory import SummaryListQuery
+
+    class _FakeEmbedder:
+        enabled = True
+        model = "fake-embed"
+        dimensions = 4
+
+        def circuit_open(self) -> bool:
+            return False
+
+        async def embed(self, text: str, *, input_type: str) -> list[float] | None:
+            return [0.1, 0.2, 0.3, 0.4]
+
+        async def aclose(self) -> None:
+            return None
+
+    class _FakeStore:
+        enabled = True
+
+        def __init__(self) -> None:
+            self.upserted: list[str] = []
+
+        def circuit_open(self) -> bool:
+            return False
+
+        async def upsert(
+            self,
+            owner: UUID,
+            *,
+            kind: str,
+            record_id: UUID,
+            values: list[float],
+            embedding_model: str,
+            updated_ts: int,
+            **_: object,
+        ) -> bool:
+            self.upserted.append(f"{kind}:{record_id}")
+            return True
+
+    fake_embedder = _FakeEmbedder()
+    fake_store = _FakeStore()
+    app_state = api.state
+    async with app_state.database.sessions() as db:
+        city_id = await db.scalar(select(City.id).limit(1))
+        diet_id = await db.scalar(select(Diet.id).limit(1))
+        assert city_id is not None and diet_id is not None
+        user = User(is_evaluation=True)
+        db.add(user)
+        await db.flush()
+        db.add(UserProfile(user_id=user.id, city_id=city_id, diet_id=diet_id))
+        old_conv = Conversation(id=uuid4(), user_id=user.id)
+        new_conv = Conversation(id=uuid4(), user_id=user.id)
+        db.add_all([old_conv, new_conv])
+        await db.flush()
+        now = datetime.now(UTC)
+        settled = now - timedelta(minutes=5)
+        too_fresh = now - timedelta(seconds=5)
+        too_old_failed = now - timedelta(hours=30)
+        pending_mem = UserMemory(
+            id=uuid4(),
+            user_id=user.id,
+            category="like",
+            polarity="positive",
+            canonical_key="term:idli",
+            display_text="Likes idli",
+            source="explicit",
+            pinned=True,
+            confidence=1.0,
+            evidence_count=1,
+            last_seen_at=settled,
+            updated_at=settled,
+            vector_status="pending",
+        )
+        fresh_mem = UserMemory(
+            id=uuid4(),
+            user_id=user.id,
+            category="like",
+            polarity="positive",
+            canonical_key="term:upma",
+            display_text="Likes upma",
+            source="explicit",
+            pinned=True,
+            confidence=1.0,
+            evidence_count=1,
+            last_seen_at=too_fresh,
+            updated_at=too_fresh,
+            vector_status="pending",
+        )
+        expired_failed = UserMemory(
+            id=uuid4(),
+            user_id=user.id,
+            category="like",
+            polarity="positive",
+            canonical_key="term:vada",
+            display_text="Likes vada",
+            source="explicit",
+            pinned=True,
+            confidence=1.0,
+            evidence_count=1,
+            last_seen_at=too_old_failed,
+            updated_at=too_old_failed,
+            vector_status="failed",
+        )
+        db.add_all(
+            [
+                pending_mem,
+                fresh_mem,
+                expired_failed,
+                ConversationSummary(
+                    conversation_id=old_conv.id,
+                    user_id=user.id,
+                    title="Old chat",
+                    summary_text="Old summary",
+                    last_intent="search",
+                    last_dish_ids=[],
+                    updated_at=now - timedelta(minutes=10),
+                    vector_status="failed",
+                ),
+                ConversationSummary(
+                    conversation_id=new_conv.id,
+                    user_id=user.id,
+                    title="New chat",
+                    summary_text="New summary",
+                    last_intent="search",
+                    last_dish_ids=[],
+                    updated_at=now - timedelta(minutes=2),
+                    vector_status="synced",
+                ),
+            ]
+        )
+        await db.commit()
+        owner = user.id
+        try:
+            synced = await memories.retry_pending_vectors(
+                db,
+                embedder=fake_embedder,
+                store=fake_store,  # type: ignore[arg-type]
+            )
+            assert synced == 2
+            assert set(fake_store.upserted) == {
+                f"memory:{pending_mem.id}",
+                f"summary:{old_conv.id}",
+            }
+            statuses = {
+                r.id: r.vector_status
+                for r in (
+                    await db.scalars(select(UserMemory).where(UserMemory.user_id == owner))
+                ).all()
+            }
+            assert statuses[pending_mem.id] == "synced"
+            assert statuses[fresh_mem.id] == "pending"
+            assert statuses[expired_failed.id] == "failed"
+
+            # Tie scores sort newest summary first.
+            tie = await memories.list_summaries(
+                db,
+                owner,
+                SummaryListQuery(limit=5, query="chat"),
+                precomputed_scores={old_conv.id: 0.8, new_conv.id: 0.8},
+            )
+            assert [s.conversation_id for s in tie.summaries] == [new_conv.id, old_conv.id]
+        finally:
+            await db.execute(
+                sa_delete(ConversationSummary).where(ConversationSummary.user_id == owner)
+            )
+            await db.execute(sa_delete(UserMemory).where(UserMemory.user_id == owner))
+            await db.execute(sa_delete(Conversation).where(Conversation.user_id == owner))
+            await db.execute(sa_delete(User).where(User.id == owner))
+            await db.commit()
+
+
 def test_memory_settings_reject_insecure_hosts() -> None:
     coerced = Settings(
         _env_file=None,
         postgres_password="test-only",
         jwt_secret="test-signing-key-only-for-unit-tests",
         nvidia_embedding_dimensions="1024",
+        memory_embedding_dimensions="",
+        memory_embedding_timeout_seconds="",
     )
     assert coerced.nvidia_embedding_dimensions == 1024
+    assert coerced.effective_embedding_dimensions == 1024
+    assert coerced.effective_embedding_timeout_seconds == 4.0
+    override = Settings(
+        _env_file=None,
+        postgres_password="test-only",
+        jwt_secret="test-signing-key-only-for-unit-tests",
+        memory_embedding_dimensions="512",
+        memory_embedding_timeout_seconds="2.5",
+        memory_owner_hash_secret="dedicated-owner-secret-at-least-32-bytes",
+    )
+    assert override.effective_embedding_dimensions == 512
+    assert override.effective_embedding_timeout_seconds == 2.5
+    assert override.effective_memory_owner_secret == b"dedicated-owner-secret-at-least-32-bytes"
+    with pytest.raises(ValueError):
+        Settings(
+            _env_file=None,
+            postgres_password="test-only",
+            jwt_secret="test-signing-key-only-for-unit-tests",
+            memory_owner_hash_secret="too-short",
+        )
     with pytest.raises(ValueError):
         Settings(
             _env_file=None,

@@ -12,12 +12,11 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from app.agent.prompts import SYSTEM
 from app.core.config import Settings
 from app.core.observability import logger
+from app.core.resilience import CircuitBreaker, read_bounded_json
 
 MAX_RESPONSE_BYTES = 65_536
 MAX_ARGUMENTS_CHARS = 2_048
 MAX_OUTPUT_TOKENS = 512
-CIRCUIT_FAILURE_THRESHOLD = 3
-CIRCUIT_COOLDOWN_SECONDS = 30.0
 
 
 class Proposal(BaseModel):
@@ -84,62 +83,8 @@ class Provider(Protocol):
     async def predict(self, text: str, context: str) -> Prediction: ...
 
 
-class _CircuitBreaker:
-    def __init__(
-        self,
-        threshold: int = CIRCUIT_FAILURE_THRESHOLD,
-        cooldown: float = CIRCUIT_COOLDOWN_SECONDS,
-    ) -> None:
-        self.threshold = threshold
-        self.cooldown = cooldown
-        self._failures = 0
-        self._open_until = 0.0
-
-    def is_open(self) -> bool:
-        return self._open_until > monotonic()
-
-    def record_success(self) -> None:
-        self._failures = 0
-        self._open_until = 0.0
-
-    def record_failure(self, exc: BaseException) -> None:
-        trip = isinstance(
-            exc,
-            (
-                httpx.ConnectError,
-                httpx.ConnectTimeout,
-                httpx.ReadTimeout,
-                httpx.PoolTimeout,
-                TimeoutError,
-            ),
-        ) or (
-            isinstance(exc, httpx.HTTPStatusError)
-            and exc.response.status_code in {429, 500, 502, 503, 504}
-        )
-        if not trip:
-            return
-        self._failures += 1
-        if self._failures >= self.threshold:
-            self._open_until = monotonic() + self.cooldown
-
-
-async def _read_bounded_json(response: httpx.Response, limit: int) -> dict[str, Any]:
-    response.raise_for_status()
-    content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-    if content_type != "application/json" and not content_type.endswith("+json"):
-        raise ValueError("Unexpected provider content type")
-    advertised = response.headers.get("content-length")
-    if advertised and advertised.isascii() and advertised.isdigit() and int(advertised) > limit:
-        raise ValueError("Provider response too large")
-    buffer = bytearray()
-    async for chunk in response.aiter_bytes():
-        buffer.extend(chunk)
-        if len(buffer) > limit:
-            raise ValueError("Provider response too large")
-    payload = json.loads(buffer)
-    if not isinstance(payload, dict):
-        raise ValueError("Invalid provider response")
-    return payload
+_CircuitBreaker = CircuitBreaker
+_read_bounded_json = read_bounded_json
 
 
 class ToolModel:
@@ -161,7 +106,9 @@ class ToolModel:
         elif self.name == "nvidia":
             self.key = settings.nvidia_api_key
             self.url = (
-                settings.nvidia_embedding_base_url or "https://integrate.api.nvidia.com/v1"
+                settings.nvidia_base_url
+                or settings.nvidia_embedding_base_url
+                or "https://integrate.api.nvidia.com/v1"
             ).rstrip("/") + "/chat/completions"
             self.model = settings.genie_model or "qwen/qwen4-35b-a3b"
         else:
@@ -223,7 +170,7 @@ class ToolModel:
         return request
 
     async def _predict(self, text: str, context: str, *, budget_seconds: float) -> Prediction:
-        if self._breaker.is_open():
+        if not self._breaker.allow_request():
             raise CircuitOpenError(f"{self.name} circuit open")
         request = self._build_request(text, context)
         token = self.key.get_secret_value().strip()
@@ -257,6 +204,8 @@ class ToolModel:
         except Exception as exc:
             self._breaker.record_failure(exc)
             raise
+        finally:
+            self._breaker.release_probe()
         self._breaker.record_success()
         message = result["choices"][0]["message"]
         if self.name == "ollama":

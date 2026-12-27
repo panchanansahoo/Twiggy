@@ -117,3 +117,27 @@ def test_rank_explains_and_respects_soft_dislikes() -> None:
     assert [c.dish_id for c in ranked] == ["D0002", "D0001"]
     assert "Saved cuisine" in ranked[0].reasons
     assert any("Likes dosa" in r for r in ranked[0].reasons)
+
+
+def test_city_catalog_parity_and_multilingual_safety_terms() -> None:
+    from app.core.memory_terms import has_safety_term
+
+    chennai = memory_parser.detect_command("Remember I moved to Chennai")
+    assert chennai is not None and chennai.kind == "remember_profile"
+    assert chennai.profile_update is not None and chennai.profile_update.city == "Chennai"
+
+    kolkata = memory_parser.detect_command("Remember I moved to Kolkata")
+    assert kolkata is None or kolkata.kind != "remember_profile"
+
+    for phrase in (
+        "Allergic to peanuts",
+        "मूंगफली से एलर्जी",
+        "मेरा बजट 300 है",
+        "চিনাবাদাম অ্যালার্জি",
+        "বাজেট ৩০০",
+        "anda mat dalna",
+        "doodh nahi chahiye",
+        "moongfali allergy",
+    ):
+        assert has_safety_term(phrase), phrase
+    assert not has_safety_term("Loves crispy masala dosa")

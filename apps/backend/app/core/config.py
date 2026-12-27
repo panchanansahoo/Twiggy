@@ -79,6 +79,7 @@ class Settings(BaseSettings):
         pattern=r"^[a-zA-Z0-9._:/-]+$",
     )
     nvidia_api_key: SecretStr = SecretStr("")
+    nvidia_base_url: str = Field(default="", max_length=200)
     nvidia_embedding_base_url: str = Field(
         default="https://integrate.api.nvidia.com/v1", max_length=200
     )
@@ -89,6 +90,9 @@ class Settings(BaseSettings):
     )
     nvidia_embedding_dimensions: int = 1024
     nvidia_embedding_timeout_seconds: float = Field(default=4.0, ge=0.2, le=10.0)
+    memory_embedding_dimensions: int | None = None
+    memory_embedding_timeout_seconds: float | None = Field(default=None, ge=0.2, le=10.0)
+    memory_owner_hash_secret: SecretStr = SecretStr("")
     memory_vector_store: Literal["none", "pinecone"] = "none"
     pinecone_api_key: SecretStr = SecretStr("")
     pinecone_index_host: str = Field(default="", max_length=200)
@@ -151,14 +155,36 @@ class Settings(BaseSettings):
         _check_webhook_syntax(raw)
         return value
 
-    @field_validator("nvidia_embedding_dimensions")
+    @field_validator("memory_owner_hash_secret")
     @classmethod
-    def check_embedding_dimensions(cls, value: int) -> int:
-        if value not in (384, 512, 768, 1024, 2048):
-            raise ValueError("NVIDIA_EMBEDDING_DIMENSIONS must be 384, 512, 768, 1024, or 2048")
+    def check_memory_hash_secret(cls, value: SecretStr) -> SecretStr:
+        raw = value.get_secret_value().strip()
+        if raw and len(raw) < 32:
+            raise ValueError("MEMORY_OWNER_HASH_SECRET must contain at least 32 characters")
         return value
 
-    @field_validator("nvidia_embedding_base_url", "pinecone_index_host", "pinecone_inference_url")
+    @field_validator(
+        "memory_embedding_dimensions", "memory_embedding_timeout_seconds", mode="before"
+    )
+    @classmethod
+    def blank_optional_number(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @field_validator("nvidia_embedding_dimensions", "memory_embedding_dimensions")
+    @classmethod
+    def check_embedding_dimensions(cls, value: int | None) -> int | None:
+        if value is not None and value not in (384, 512, 768, 1024, 2048):
+            raise ValueError("Embedding dimensions must be 384, 512, 768, 1024, or 2048")
+        return value
+
+    @field_validator(
+        "nvidia_base_url",
+        "nvidia_embedding_base_url",
+        "pinecone_index_host",
+        "pinecone_inference_url",
+    )
     @classmethod
     def check_memory_endpoint(cls, value: str) -> str:
         raw = value.strip().rstrip("/")
@@ -224,6 +250,27 @@ class Settings(BaseSettings):
                     "Use an exact HTTP(S) origin with no credentials, path or wildcard"
                 )
         return origins
+
+    @property
+    def effective_embedding_dimensions(self) -> int:
+        return (
+            self.memory_embedding_dimensions
+            if self.memory_embedding_dimensions is not None
+            else self.nvidia_embedding_dimensions
+        )
+
+    @property
+    def effective_embedding_timeout_seconds(self) -> float:
+        return (
+            self.memory_embedding_timeout_seconds
+            if self.memory_embedding_timeout_seconds is not None
+            else self.nvidia_embedding_timeout_seconds
+        )
+
+    @property
+    def effective_memory_owner_secret(self) -> bytes:
+        custom = self.memory_owner_hash_secret.get_secret_value().strip()
+        return (custom or self.jwt_secret.get_secret_value()).encode()
 
     @property
     def database_url(self) -> URL:

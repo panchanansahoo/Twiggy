@@ -249,3 +249,66 @@ async def test_pinecone_embedder_input_type_dimension_and_redaction(
     assert await embedder.embed("[credential removed]", input_type="passage") is None
     assert len(seen) == 2
     await client.aclose()
+
+
+async def test_dns_cache_owner_hash_secret_and_half_open_breaker(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core import resilience
+
+    dns_calls = 0
+
+    async def counting_dns(url: str) -> tuple[str, int, str]:
+        nonlocal dns_calls
+        dns_calls += 1
+        return ("api.pinecone.io", 443, "93.184.216.34")
+
+    monkeypatch.setattr(emb_mod, "resolve_public_webhook", counting_dns)
+    embedder = emb_mod.configured_embedder(_settings(memory_embedding_provider="pinecone"))
+
+    def ok_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-type": "application/json"},
+            json={"data": [{"values": [0.1] * 384}]},
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(ok_handler))
+    monkeypatch.setattr(embedder, "_client", lambda: client)
+    assert await embedder.embed("dosa", input_type="query") is not None
+    assert await embedder.embed("idli", input_type="query") is not None
+    assert dns_calls == 1
+    await client.aclose()
+
+    # Dedicated MEMORY_OWNER_HASH_SECRET isolates owner_hash from JWT_SECRET rotation.
+    owner = uuid4()
+    custom_secret = "independent-pinecone-owner-secret-32chars"
+    s1 = _settings(
+        jwt_secret=SecretStr("jwt-secret-one-only-for-unit-tests-1234"),
+        memory_owner_hash_secret=SecretStr(custom_secret),
+    )
+    s2 = _settings(
+        jwt_secret=SecretStr("jwt-secret-two-after-rotation-567890"),
+        memory_owner_hash_secret=SecretStr(custom_secret),
+    )
+    assert vec_mod.PineconeStore(s1)._owner_hash(owner) == vec_mod.PineconeStore(s2)._owner_hash(
+        owner
+    )
+
+    # Half-open breaker allows exactly one concurrent probe after cooldown expires.
+    clock = [0.0]
+    monkeypatch.setattr(resilience, "monotonic", lambda: clock[0])
+    breaker = resilience.CircuitBreaker(threshold=2, cooldown=10.0)
+    err = httpx.ConnectError("boom")
+    breaker.record_failure(err)
+    breaker.record_failure(err)
+    assert breaker.is_open() is True
+    assert breaker.allow_request() is False
+    clock[0] = 11.0
+    assert breaker.allow_request() is True
+    assert breaker.allow_request() is False
+    breaker.release_probe()
+    assert breaker.allow_request() is True
+    breaker.record_success()
+    assert breaker.is_open() is False
+    assert breaker.allow_request() is True

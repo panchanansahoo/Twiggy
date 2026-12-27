@@ -36,6 +36,7 @@ class JsonFormatter(logging.Formatter):
             "auth_sessions",
             "eval_users",
             "account_tokens",
+            "synced_vectors",
         ):
             if hasattr(record, key):
                 data[key] = getattr(record, key)

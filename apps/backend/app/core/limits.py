@@ -3,6 +3,7 @@
 import hmac
 import ipaddress
 import time
+from functools import lru_cache
 
 from fastapi import Request, Response
 from sqlalchemy import case, delete
@@ -16,6 +17,13 @@ from app.db.session import Database
 from app.models.identity import RateWindow
 
 
+@lru_cache(maxsize=16)
+def _trusted_networks(
+    cidrs: tuple[str, ...],
+) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    return tuple(ipaddress.ip_network(cidr, strict=False) for cidr in cidrs)
+
+
 def _client_ip(request: Request, settings: Settings) -> str:
     peer = request.client.host if request.client else "unknown"
     if not settings.trusted_proxy_cidrs or peer == "unknown":
@@ -24,7 +32,7 @@ def _client_ip(request: Request, settings: Settings) -> str:
         peer_ip = ipaddress.ip_address(peer)
     except ValueError:
         return peer
-    trusted = [ipaddress.ip_network(cidr, strict=False) for cidr in settings.trusted_proxy_cidrs]
+    trusted = _trusted_networks(settings.trusted_proxy_cidrs)
     if not any(peer_ip in net for net in trusted):
         return peer
     forwarded = [

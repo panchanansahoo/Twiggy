@@ -5,11 +5,16 @@ import re
 SAFETY_TERM = re.compile(
     r"(?i)\b(?:"
     r"veg(?:etarian)?|non[ -]?veg(?:etarian)?|jain|eggetarian|vegan|halal|kosher|"
-    r"cross[- ]contact|cross[- ]contamination|"
-    r"tree[ _-]?nuts?|peanuts?|dairy|milk|gluten|eggs?|soy(?:a)?|shellfish|nuts?|"
+    r"shakahari|mansahari|cross[- ]contact|cross[- ]contamination|"
+    r"tree[ _-]?nuts?|peanuts?|moongfali|mungfali|china[ _-]?badam|"
+    r"dairy|milk|doodh|dudh|gluten|eggs?|anda|ande|soy(?:a)?|shellfish|nuts?|"
     r"allerg(?:y|ies|ic)|"
-    r"budget|rupees?|inr|rs\.?|max(?:imum)?\s*(?:price|spend|budget|total)"
-    r")\b|₹"
+    r"budget|rupees?|rupaye|rupaiye|taka|inr|rs\.?|max(?:imum)?\s*(?:price|spend|budget|total)"
+    r")\b|₹|"
+    r"शाकाहारी|मांसाहारी|जैन|अंडा|अंडे|मूंगफली|मेवा|दूध|डेयरी|ग्लूटेन|सोया|शेलफिश|"
+    r"एलर्जी|एलर्जिक|बजट|रुपये|रुपए|प्याज|लहसुन|"
+    r"নিরামিষ|আমিষ|জৈন|ডিম|চিনাবাদাম|বাদাম|দুধ|দুগ্ধ|গ্লুটেন|সয়া|সয়া|"
+    r"চিংড়ি|চিংড়ি|শেলফিশ|অ্যালার্জি|এলার্জি|বাজেট|টাকা|রুপি|পেঁয়াজ|পেঁয়াজ|রসুন"
 )
 
 _CANON_BAD = re.compile(r"[^a-z0-9: _-]+")

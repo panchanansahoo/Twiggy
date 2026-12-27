@@ -4,7 +4,7 @@ External NVIDIA embedding and Pinecone calls always run outside DB transactions 
 """
 
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import cast
 from uuid import UUID
 
@@ -105,7 +105,7 @@ async def _prune_inferred_if_needed(db: AsyncSession, owner: UUID) -> list[str]:
         )
         or 0
     )
-    overflow = total - MAX_MEMORIES_PER_USER
+    overflow = total + 1 - MAX_MEMORIES_PER_USER
     if overflow <= 0:
         return []
     victims = (
@@ -157,6 +157,9 @@ async def upsert_memory(
             )
         )
 
+    await db.scalar(
+        select(UserProfile.user_id).where(UserProfile.user_id == owner).with_for_update()
+    )
     existing = await db.scalar(
         select(UserMemory).where(
             UserMemory.user_id == owner,
@@ -459,6 +462,9 @@ async def clear_all_memories(
     store: PineconeStore | None = None,
 ) -> int:
     """Wipe memories + thread summaries and reset inference_since. Keeps Profile & receipts."""
+    await db.scalar(
+        select(UserProfile.user_id).where(UserProfile.user_id == owner).with_for_update()
+    )
     mem_ids = [
         f"mem:{mid}"
         for mid in (
@@ -751,7 +757,9 @@ async def list_summaries(
     ).all()
     views = [_summary_view(r, score=scores.get(r.conversation_id)) for r in rows]
     if scores:
-        views.sort(key=lambda v: (-(v.score if v.score is not None else -1.0), v.updated_at))
+        views.sort(
+            key=lambda v: (-(v.score if v.score is not None else -1.0), -v.updated_at.timestamp())
+        )
     return SummaryListResult(summaries=views, vector_mode=mode)
 
 
@@ -775,3 +783,100 @@ async def delete_summary(
     await db.commit()
     if store is not None and store.enabled:
         await store.delete_ids(owner, [f"sum:{conversation_id}"])
+
+
+async def retry_pending_vectors(
+    db: AsyncSession,
+    *,
+    embedder: MemoryEmbedder | None,
+    store: PineconeStore | None,
+    limit: int = 20,
+) -> int:
+    """Retry unsynced memory/summary vectors strictly outside write locks."""
+    if embedder is None or store is None or vector_mode(embedder, store) != "pinecone":
+        return 0
+    if embedder.circuit_open() or store.circuit_open():
+        return 0
+    now = datetime.now(UTC)
+    settle_before = now - timedelta(seconds=30)
+    failed_after = now - timedelta(hours=24)
+    pending_memories = list(
+        (
+            await db.scalars(
+                select(UserMemory)
+                .where(
+                    or_(
+                        UserMemory.vector_status == "pending",
+                        (UserMemory.vector_status == "failed")
+                        & (UserMemory.updated_at >= failed_after),
+                    ),
+                    UserMemory.updated_at <= settle_before,
+                )
+                .order_by(UserMemory.updated_at.asc())
+                .limit(limit)
+            )
+        ).all()
+    )
+    remaining = max(0, limit - len(pending_memories))
+    pending_summaries: list[ConversationSummary] = []
+    if remaining:
+        pending_summaries = list(
+            (
+                await db.scalars(
+                    select(ConversationSummary)
+                    .where(
+                        or_(
+                            ConversationSummary.vector_status == "pending",
+                            (ConversationSummary.vector_status == "failed")
+                            & (ConversationSummary.updated_at >= failed_after),
+                        ),
+                        ConversationSummary.updated_at <= settle_before,
+                    )
+                    .order_by(ConversationSummary.updated_at.asc())
+                    .limit(remaining)
+                )
+            ).all()
+        )
+    memory_jobs = [(row.user_id, _to_view(row)) for row in pending_memories]
+    summary_jobs = [
+        (row.user_id, row.conversation_id, row.title, row.summary_text, row.updated_at)
+        for row in pending_summaries
+    ]
+    await db.commit()
+    if not memory_jobs and not summary_jobs:
+        return 0
+    synced = 0
+    for owner, view in memory_jobs:
+        if embedder.circuit_open() or store.circuit_open():
+            break
+        await sync_memory_vector(db, owner, view, embedder=embedder, store=store)
+        if view.vector_status == "synced":
+            synced += 1
+    for owner, cid, title, summary_text, updated_at in summary_jobs:
+        if embedder.circuit_open() or store.circuit_open():
+            break
+        vec = await embedder.embed(f"{title}. {summary_text}", input_type="passage")
+        status: VectorStatus = "failed"
+        if vec is not None:
+            ok = await store.upsert(
+                owner,
+                kind="summary",
+                record_id=cid,
+                values=vec,
+                embedding_model=embedder.model,
+                updated_ts=int(updated_at.timestamp()),
+            )
+            if ok:
+                status = "synced"
+                synced += 1
+        await db.execute(
+            update(ConversationSummary)
+            .where(
+                ConversationSummary.conversation_id == cid,
+                ConversationSummary.user_id == owner,
+                ConversationSummary.updated_at == updated_at,
+            )
+            .values(vector_status=status, embedding_model=embedder.model)
+        )
+        await db.commit()
+    return synced

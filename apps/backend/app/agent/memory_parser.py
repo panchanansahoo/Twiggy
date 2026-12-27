@@ -25,7 +25,7 @@ _KNOWN_CUISINES = (
     "biryani",
     "desserts",
 )
-_CITIES = ("bengaluru", "mumbai", "delhi", "hyderabad", "pune", "kolkata")
+_CITIES = ("bengaluru", "mumbai", "delhi", "hyderabad", "pune", "chennai")
 _CITY_CANON = {c: c.capitalize() for c in _CITIES}
 _DIET_WORDS = (
     ("nonveg", re.compile(r"\bnon[ -]?veg(?:etarian)?\b")),
