@@ -377,6 +377,10 @@
   width: clamp(82px, 8.1vw, 116px);
   aspect-ratio: 1;
   background: url(/cuisines.webp) no-repeat;
+  background-image: image-set(
+    url(/cuisines.avif) type("image/avif"),
+    url(/cuisines.webp) type("image/webp")
+  );
   background-size: 400% 200%;
   filter: drop-shadow(1px 6px 5px #68381a26);
   transition: transform 0.24s;
@@ -495,6 +499,10 @@
   height: auto;
   aspect-ratio: 1.5;
   background: url(/meals.webp);
+  background-image: image-set(
+    url(/meals.avif) type("image/avif"),
+    url(/meals.webp) type("image/webp")
+  );
   background-size: 400% 400%;
   transition: transform 0.3s;
 }

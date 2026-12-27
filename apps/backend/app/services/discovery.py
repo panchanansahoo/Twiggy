@@ -1,6 +1,7 @@
 """Catalog projections and filtering shared by search, menus and ID lookups."""
 
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -12,9 +13,10 @@ from app.core.preferences import rupees
 from app.guardrails.errors import Code
 from app.guardrails.policies import food_policy
 from app.repositories.discovery import (
+    CatalogVenue,
     Customer,
-    Item,
-    Venue,
+    ItemLike,
+    VenueLike,
     city_exists,
     read_catalog,
     search_customer,
@@ -37,7 +39,7 @@ from app.services.search_terms import matches
 
 
 def venue_view(
-    venue: Venue,
+    venue: VenueLike,
     user: Customer,
     speed: int,
     *,
@@ -73,7 +75,7 @@ def venue_view(
     )
 
 
-def dish_view(item: Item, venue: RestaurantView) -> DishView:
+def dish_view(item: ItemLike, venue: RestaurantView) -> DishView:
     d = item.dish
     minutes = venue.travel_minutes
     eta = None if minutes is None or not venue.is_open else minutes + d.prep_minutes
@@ -99,7 +101,7 @@ def dish_view(item: Item, venue: RestaurantView) -> DishView:
     )
 
 
-def venue_rejection(venue: Venue, f: SearchFilters, menu: bool) -> ReasonCode | None:
+def venue_rejection(venue: VenueLike, f: SearchFilters, menu: bool) -> ReasonCode | None:
     r = venue.restaurant
     if not matches(f.restaurant_name, r.name) or not matches(f.cuisine, venue.cuisine):
         return "NO_RESTAURANT_MATCH"
@@ -117,7 +119,7 @@ def venue_rejection(venue: Venue, f: SearchFilters, menu: bool) -> ReasonCode | 
 
 
 def rejection(
-    item: Item, venue: RestaurantView, user: Customer, f: SearchFilters, menu: bool
+    item: ItemLike, venue: RestaurantView, user: Customer, f: SearchFilters, menu: bool
 ) -> ReasonCode | None:
     """One candidate must pass every check. The first failure is safe to summarize."""
     d = item.dish
@@ -175,16 +177,55 @@ def rank_dishes(dishes: list[DishView], sort: Sort) -> None:
         dishes.sort(key=lambda d: d.name.casefold())
 
 
-def rank_restaurants(results: list[RestaurantMatch], sort: Sort) -> None:
-    results.sort(key=lambda r: (not r.is_open, -r.rating, r.id))
+@dataclass(slots=True)
+class _Candidate:
+    view: RestaurantView
+    items: list[ItemLike]
+    min_price_paise: int
+    max_price_paise: int
+    min_eta_minutes: int | None
+
+
+def _rank_candidates(candidates: list[_Candidate], sort: Sort) -> None:
+    candidates.sort(key=lambda c: (not c.view.is_open, -c.view.rating, c.view.id))
     if sort == "rating_desc":
-        results.sort(key=lambda r: -r.rating)
+        candidates.sort(key=lambda c: -c.view.rating)
     elif sort == "eta_asc":
-        results.sort(key=lambda r: duration(r.matching_dishes[0]))
-    elif sort in ("price_asc", "price_desc"):
-        results.sort(key=lambda r: r.matching_dishes[0].price_paise, reverse=sort == "price_desc")
+        candidates.sort(key=lambda c: (c.min_eta_minutes is None, c.min_eta_minutes or 0))
+    elif sort == "price_asc":
+        candidates.sort(key=lambda c: c.min_price_paise)
+    elif sort == "price_desc":
+        candidates.sort(key=lambda c: -c.max_price_paise)
     elif sort == "name_asc":
-        results.sort(key=lambda r: r.name.casefold())
+        candidates.sort(key=lambda c: c.view.name.casefold())
+
+
+def _match_model(
+    view: RestaurantView,
+    matches: list[DishView],
+    min_price_paise: int | None,
+    min_eta_minutes: int | None,
+) -> RestaurantMatch:
+    return RestaurantMatch(
+        id=view.id,
+        name=view.name,
+        city=view.city,
+        cuisine=view.cuisine,
+        rating=view.rating,
+        price_band=view.price_band,
+        lat=view.lat,
+        lng=view.lng,
+        timezone=view.timezone,
+        open_hours=view.open_hours,
+        available=view.available,
+        is_open=view.is_open,
+        travel_minutes=view.travel_minutes,
+        distance_km=view.distance_km,
+        location_status=view.location_status,
+        matching_dishes=matches,
+        min_price_paise=min_price_paise,
+        min_eta_minutes=min_eta_minutes,
+    )
 
 
 def page_info(
@@ -222,7 +263,7 @@ class Discovery:
 
     async def _load(
         self, restaurant_id: str | None = None, dish_id: str | None = None
-    ) -> tuple[Customer, list[Venue]]:
+    ) -> tuple[Customer, list[CatalogVenue]]:
         customer = await search_customer(self.db, self.owner)
         venues = await read_catalog(self.db, customer.city.id, self.instant, restaurant_id, dish_id)
         if not venues and (restaurant_id or dish_id):
@@ -239,7 +280,7 @@ class Discovery:
     def _filter(
         self,
         user: Customer,
-        venue: Venue,
+        venue: VenueLike,
         filters: SearchFilters,
         rejected: Counter[ReasonCode],
         *,
@@ -267,37 +308,23 @@ class Discovery:
                     matches.append(dish_view(item, view))
         rank_dishes(matches, filters.sort)
         etas = [d.eta_minutes for d in matches if d.eta_minutes is not None]
-        return RestaurantMatch(
-            id=view.id,
-            name=view.name,
-            city=view.city,
-            cuisine=view.cuisine,
-            rating=view.rating,
-            price_band=view.price_band,
-            lat=view.lat,
-            lng=view.lng,
-            timezone=view.timezone,
-            open_hours=view.open_hours,
-            available=view.available,
-            is_open=view.is_open,
-            travel_minutes=view.travel_minutes,
-            distance_km=view.distance_km,
-            location_status=view.location_status,
-            matching_dishes=matches,
-            min_price_paise=min((d.price_paise for d in matches), default=None),
-            min_eta_minutes=min(etas) if etas else None,
+        return _match_model(
+            view,
+            matches,
+            min((d.price_paise for d in matches), default=None),
+            min(etas) if etas else None,
         )
 
     def _count_matches(
         self,
         user: Customer,
-        venues: list[Venue],
+        venues: Sequence[VenueLike],
         filters: SearchFilters,
         *,
         menu: bool,
         views: dict[UUID, RestaurantView] | None = None,
-    ) -> list[Venue]:
-        matched: list[Venue] = []
+    ) -> list[VenueLike]:
+        matched: list[VenueLike] = []
         for venue in venues:
             if venue_rejection(venue, filters, menu) is not None:
                 continue
@@ -319,7 +346,7 @@ class Discovery:
     def _safe_relaxations(
         self,
         user: Customer,
-        venues: list[Venue],
+        venues: Sequence[VenueLike],
         f: SearchFilters,
         *,
         menu: bool,
@@ -430,7 +457,7 @@ class Discovery:
     async def restaurants(self, f: SearchFilters, *, offset: int | None = None) -> RestaurantPage:
         user, venues = await self._load()
         rejected: Counter[ReasonCode] = Counter()
-        results: list[RestaurantMatch] = []
+        candidates: list[_Candidate] = []
         views: dict[UUID, RestaurantView] = {}
         city_ok = await self._city_matches(user, f)
         if not city_ok:
@@ -438,6 +465,7 @@ class Discovery:
         elif not venues:
             rejected["NO_RESTAURANT_MATCH"] += 1
         else:
+            # Defer DishView construction until after paging (skip entirely for summary=True).
             for venue in venues:
                 view = venue_view(
                     venue,
@@ -447,19 +475,57 @@ class Discovery:
                     buffer_minutes=self.buffer_minutes,
                 )
                 views[venue.restaurant.id] = view
-                result = self._filter(user, venue, f, rejected, menu=False, view=view)
-                if result.matching_dishes:
-                    results.append(result)
-        rank_restaurants(results, f.sort)
+                reason = venue_rejection(venue, f, False)
+                if reason:
+                    rejected[reason] += 1
+                    continue
+                minutes = view.travel_minutes
+                can_estimate = minutes is not None and view.is_open
+                matched_items: list[ItemLike] = []
+                min_price: int | None = None
+                max_price: int | None = None
+                min_eta: int | None = None
+                for item in venue.items:
+                    reason = rejection(item, view, user, f, False)
+                    if reason:
+                        rejected[reason] += 1
+                        continue
+                    if not f.summary:
+                        matched_items.append(item)
+                    price = item.dish.price_paise
+                    if min_price is None or price < min_price:
+                        min_price = price
+                    if max_price is None or price > max_price:
+                        max_price = price
+                    if can_estimate and minutes is not None:
+                        eta = minutes + item.dish.prep_minutes
+                        if min_eta is None or eta < min_eta:
+                            min_eta = eta
+                if min_price is not None and max_price is not None:
+                    candidates.append(
+                        _Candidate(view, matched_items, min_price, max_price, min_eta)
+                    )
+        _rank_candidates(candidates, f.sort)
         relaxations = (
             self._safe_relaxations(user, venues, f, menu=False, views=views)
-            if not results and city_ok and venues
+            if not candidates and city_ok and venues
             else []
         )
-        page = page_info(len(results), f, rejected, relaxations)
-        sliced = results[window(f, offset)]
-        if f.summary:
-            sliced = [r.model_copy(update={"matching_dishes": []}) for r in sliced]
+        page = page_info(len(candidates), f, rejected, relaxations)
+        sliced: list[RestaurantMatch] = []
+        for candidate in candidates[window(f, offset)]:
+            matches: list[DishView] = []
+            if not f.summary:
+                matches = [dish_view(item, candidate.view) for item in candidate.items]
+                rank_dishes(matches, f.sort)
+            sliced.append(
+                _match_model(
+                    candidate.view,
+                    matches,
+                    candidate.min_price_paise,
+                    candidate.min_eta_minutes,
+                )
+            )
         return RestaurantPage(**page.model_dump(), restaurants=sliced)
 
     async def menu(

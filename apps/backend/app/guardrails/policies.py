@@ -7,11 +7,11 @@ from app.guardrails.allergens import check_allergens
 from app.guardrails.diet import accepts, strictest
 from app.guardrails.errors import Code, Denied
 from app.models.commerce import Cart
-from app.repositories.discovery import Customer, Item
+from app.repositories.discovery import Customer, ItemLike
 
 
 def food_policy(
-    user: Customer, item: Item, extra_diet: str | None, extra_allergens: Iterable[str]
+    user: Customer, item: ItemLike, extra_diet: str | None, extra_allergens: Iterable[str]
 ) -> Code | None:
     dish = item.dish
     if dish.is_available is False:

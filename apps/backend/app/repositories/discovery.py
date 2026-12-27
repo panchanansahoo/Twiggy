@@ -1,7 +1,7 @@
 """Scoped PostgreSQL reads. The v1 city partition contains 20 venues and 500 dishes."""
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, time
 from decimal import Decimal
 from uuid import UUID
 
@@ -37,6 +37,54 @@ class Venue:
     cuisine: str
     is_open: bool
     items: list[Item] = field(default_factory=list)
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogRestaurant:
+    id: UUID
+    source_id: str
+    name: str
+    lat: Decimal
+    lng: Decimal
+    rating: Decimal
+    opens_at: time
+    closes_at: time
+    is_open: bool
+    price_band: int
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogDish:
+    source_id: str
+    name: str
+    veg_type: str
+    jain_friendly: bool
+    declared_allergen_count: int | None
+    is_available: bool
+    spice_level: int
+    price_paise: int
+    prep_minutes: int
+    rating: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogItem:
+    dish: CatalogDish
+    allergens: frozenset[str]
+
+
+@dataclass(slots=True)
+class CatalogVenue:
+    restaurant: CatalogRestaurant
+    cuisine: str
+    is_open: bool
+    items: list[CatalogItem] = field(default_factory=list)
+
+
+ItemLike = Item | CatalogItem
+VenueLike = Venue | CatalogVenue
+
+_EMPTY_ALLERGENS: frozenset[str] = frozenset()
 
 
 async def read_customer(db: AsyncSession, owner: UUID) -> Customer:
@@ -155,7 +203,7 @@ async def read_catalog(
     instant: datetime,
     restaurant_id: str | None = None,
     dish_id: str | None = None,
-) -> list[Venue]:
+) -> list[CatalogVenue]:
     # Evaluate twiggy_is_open once per venue inside a materialized CTE and aggregate
     # allergen codes via PK index lookup per dish (avoids full Sort/GroupAggregate).
     opened = func.twiggy_is_open(
@@ -182,18 +230,98 @@ async def read_catalog(
         .where(DishAllergen.dish_id == Dish.id)
         .scalar_subquery()
     )
+    # Select only projected columns into slotted dataclasses to skip ORM hydration overhead.
     stmt = (
-        select(Restaurant, city_venues.c.cuisine_name, city_venues.c.is_active, Dish, allergen_subq)
+        select(
+            city_venues.c.venue_id,
+            Restaurant.source_id,
+            Restaurant.name,
+            Restaurant.lat,
+            Restaurant.lng,
+            Restaurant.rating,
+            Restaurant.opens_at,
+            Restaurant.closes_at,
+            Restaurant.is_open,
+            Restaurant.price_band,
+            city_venues.c.cuisine_name,
+            city_venues.c.is_active,
+            Dish.source_id,
+            Dish.name,
+            Dish.veg_type,
+            Dish.jain_friendly,
+            Dish.declared_allergen_count,
+            Dish.is_available,
+            Dish.spice_level,
+            Dish.price_paise,
+            Dish.prep_minutes,
+            Dish.rating,
+            allergen_subq,
+        )
         .select_from(city_venues)
         .join(Restaurant, Restaurant.id == city_venues.c.venue_id)
-        .outerjoin(Dish, Dish.restaurant_id == Restaurant.id)
+        .outerjoin(Dish, Dish.restaurant_id == city_venues.c.venue_id)
     )
     if dish_id is not None:
         stmt = stmt.where(Dish.source_id == dish_id)
-    venues: dict[UUID, Venue] = {}
-    for restaurant, cuisine, active, dish, allergens in await db.execute(stmt):
-        if restaurant.id not in venues:
-            venues[restaurant.id] = Venue(restaurant, cuisine, active)
-        if dish is not None:
-            venues[restaurant.id].items.append(Item(dish, frozenset(allergens or ())))
+    venues: dict[UUID, CatalogVenue] = {}
+    for (
+        venue_id,
+        r_source_id,
+        r_name,
+        r_lat,
+        r_lng,
+        r_rating,
+        opens_at,
+        closes_at,
+        r_is_open,
+        price_band,
+        cuisine,
+        active,
+        d_source_id,
+        d_name,
+        veg_type,
+        jain_friendly,
+        declared_allergen_count,
+        is_available,
+        spice_level,
+        price_paise,
+        prep_minutes,
+        d_rating,
+        allergens,
+    ) in await db.execute(stmt):
+        venue = venues.get(venue_id)
+        if venue is None:
+            venue = CatalogVenue(
+                CatalogRestaurant(
+                    venue_id,
+                    r_source_id,
+                    r_name,
+                    r_lat,
+                    r_lng,
+                    r_rating,
+                    opens_at,
+                    closes_at,
+                    r_is_open,
+                    price_band,
+                ),
+                cuisine,
+                active,
+            )
+            venues[venue_id] = venue
+        if d_source_id is not None:
+            dish = CatalogDish(
+                d_source_id,
+                d_name,
+                veg_type,
+                jain_friendly,
+                declared_allergen_count,
+                is_available,
+                spice_level,
+                price_paise,
+                prep_minutes,
+                d_rating,
+            )
+            venue.items.append(
+                CatalogItem(dish, frozenset(allergens) if allergens else _EMPTY_ALLERGENS)
+            )
     return list(venues.values())

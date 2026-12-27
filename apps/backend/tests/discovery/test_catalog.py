@@ -295,3 +295,9 @@ async def test_summary_mode_omits_dishes_and_keeps_min_metrics(client: AsyncClie
         assert right["min_price_paise"] == min(d["price_paise"] for d in left["matching_dishes"])
         etas = [d["eta_minutes"] for d in left["matching_dishes"] if d["eta_minutes"] is not None]
         assert right["min_eta_minutes"] == (min(etas) if etas else None)
+    for sort in ("recommended", "rating_desc", "price_asc", "price_desc", "eta_asc", "name_asc"):
+        full_sorted = await get(client, ROOT, page_size=50, sort=sort)
+        sum_sorted = await get(client, ROOT, page_size=50, sort=sort, summary=True)
+        assert [r["id"] for r in full_sorted["restaurants"]] == [
+            r["id"] for r in sum_sorted["restaurants"]
+        ], sort

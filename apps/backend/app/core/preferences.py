@@ -16,6 +16,8 @@ def code(value: str) -> str:
 
 
 def allergen(value: str) -> str:
+    if type(value) is str and value in ALLERGENS:
+        return value
     key = code(value)
     key = ALIASES.get(key, key)
     if key not in ALLERGENS:
