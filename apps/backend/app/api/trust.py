@@ -10,7 +10,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 
-from app.api.dependencies import Session
+from app.api.dependencies import ReadSession
 from app.core.preferences import ALLERGENS, DIETS, allergen, to_paise
 from app.guardrails.budget import HIGH_VALUE_PAISE, amounts, check_budget
 from app.guardrails.errors import Code, Denied
@@ -109,7 +109,7 @@ class EvaluateResponse(BaseModel):
 
 
 @router.get("/summary")
-async def trust_summary(db: Session) -> Summary:
+async def trust_summary(db: ReadSession) -> Summary:
     now = datetime.now(UTC)
     counts_stmt = select(
         select(func.count()).select_from(City).scalar_subquery(),

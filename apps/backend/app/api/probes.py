@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.observability import logger
-from app.db.session import get_session
+from app.db.session import get_read_session
 
 router = APIRouter(tags=["Operations"])
 
@@ -29,7 +29,9 @@ async def health(response: Response) -> Health:
 
 @router.get("/ready", responses={503: {"model": Readiness}})
 async def ready(
-    request: Request, response: Response, session: Annotated[AsyncSession, Depends(get_session)]
+    request: Request,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_read_session)],
 ) -> Readiness:
     response.headers["Cache-Control"] = "no-store"
     try:

@@ -52,7 +52,7 @@ async def limit_requests(request: Request, call_next: RequestResponseEndpoint) -
         },
     ).returning(RateWindow.hits)
     # Count failed requests independently of the business transaction.
-    async with db.sessions.begin() as session:
+    async with db.autocommit_sessions() as session:
         hits = (await session.execute(count)).scalar_one()
         if hits == 1:
             await session.execute(delete(RateWindow).where(RateWindow.window < minute - 1))

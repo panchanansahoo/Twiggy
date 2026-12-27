@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     db_max_overflow: int = Field(default=10, ge=0, le=50)
     db_pool_timeout_seconds: float = Field(default=30, gt=0, le=120)
     db_pool_recycle_seconds: int = Field(default=1800, ge=60, le=7200)
+    db_pool_pre_ping: bool = False
     db_ssl_mode: Literal["disable", "prefer", "require", "verify-ca", "verify-full"] = "prefer"
     error_webhook_url: SecretStr = SecretStr("")
     email_webhook_url: SecretStr = SecretStr("")
