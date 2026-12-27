@@ -42,9 +42,14 @@ async def discover(m: Memory, tools: Executor) -> list[Choice]:
             raise Ask("No matching restaurant is open right now. What else should I look for?")
         # Mixed rejections can include an unrelated closed venue. A new search
         # needs the diner's permission, especially for an explicitly named shop.
-        if {"NO_DISH_MATCH", "NO_RESTAURANT_MATCH"} & codes and (
-            args.get("query") or args.get("cuisine")
-        ):
+        if {
+            "NO_DISH_MATCH",
+            "NO_RESTAURANT_MATCH",
+            "ALLERGEN",
+            "DIET",
+            "PRICE",
+            "SPICE",
+        } & codes and (args.get("query") or args.get("cuisine")):
             m.pending_quantity = None
             raise Ask(
                 "No match on open menus here. Should I look for other dishes within your limits?",

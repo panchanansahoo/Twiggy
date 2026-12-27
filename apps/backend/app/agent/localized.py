@@ -101,6 +101,15 @@ def render(language: str, kind: str, message: str, data: dict[str, Any]) -> str:
             )
         elif kind == "clarification":
             dishes.append(label("कौन सा जोड़ें?", "Kaunsa add karun?", "কোনটি যোগ করব?"))
+        elif data.get("alternatives"):
+            dishes.insert(
+                0,
+                label(
+                    "यहाँ आपकी शर्तों के अनुसार अन्य विकल्प हैं:",
+                    "Aapki limits mein yeh doosre options hain:",
+                    "আপনার শর্ত মেনে অন্য বিকল্পগুলো:",
+                ),
+            )
         return "\n".join(dishes)
     total = label("कुल", "Total", "মোট") + " " + money(data.get("total_paise", 0))
     if kind in {"cart", "preview"}:

@@ -238,6 +238,12 @@ def search_terms(m: Memory, text: str, proposal: Proposal | None) -> None:
     # literal user terms independently so those phrases cannot replace a dish name.
     s = re.sub(r"\bfor (?:the (?:office|team)|" + NUMBER + r")\b", " ", s)
     s = re.sub(r"\b(?:" + TAGS + r")[ -]free\b", " ", s)
+    s = re.sub(
+        rf"\b(?:i have (?:a |an )?)?(?:{TAGS})"
+        rf"(?:\s*(?:,|&|/|\band\b|\bor\b)\s*(?:{TAGS}))*\s+allerg(?:y|ies)\b[,.]?",
+        " ",
+        s,
+    )
     s = re.sub(r"\b(?:that |which )?(?:arrives?|delivered|arriving)\b", " ", s)
     words = re.sub(
         r"(?:(?:under|within|up to|less than|below|at most|in)\s*)?"

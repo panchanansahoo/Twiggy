@@ -1,6 +1,8 @@
 """One bounded graph invocation per authenticated user turn."""
 
 import asyncio
+import re
+import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from time import monotonic
@@ -45,11 +47,22 @@ class Turn:
     text: str = ""
 
 
+_ALT_YES = re.compile(
+    r"yes(?:,? (?:please|show (?:me )?(?:alternatives|other (?:options|dishes))))?|"
+    r"show (?:me )?(?:alternatives|other (?:options|dishes))|"
+    r"other (?:options|dishes)|alternatives|sure(?:,? please)?|ok(?:ay)?|"
+    r"हाँ|हां|हाँ दिखाओ|हां दिखाओ|haan|haan dikhao|ha dikhao|হ্যাঁ|জি হ্যাঁ|হ্যাঁ দেখান"
+)
+_ALT_NO = re.compile(r"no(?:,? (?:thanks|thank you))?|nahi|nahin|नहीं|না|skip|never ?mind")
+_ALT_AMBIGUOUS = re.compile(r"^(?:maybe|perhaps|yes\b|haan\b|sure\b|ok\b|okay\b|हाँ|हां|হ্যাঁ)")
+
+
 class State(TypedDict, total=False):
     memory: Memory
     proposal: Proposal | None
     evidence: constraints.Evidence
     candidates: list[Choice]
+    broadened: bool
     route: str
     kind: str
     message: str
@@ -103,6 +116,31 @@ async def understand(s: State, runtime: Runtime[Turn]) -> State:
         m.pending_meal = None
         m.detected_intent = "clarify"
         raise Ask("Please request a new review and use its confirmation button.")
+    if m.pending_clarification == "other_options":
+        raw_reply = unicodedata.normalize("NFC", t.incoming.text.strip().casefold().rstrip(".!।"))
+        if _ALT_NO.fullmatch(raw_reply) and not t.incoming.reply_to:
+            t.vault.reset(m)
+            m.pending_clarification = None
+            m.pending_quantity = None
+            m.detected_intent = "clarify"
+            return State(
+                memory=m, route="respond", kind="declined", message="I left your cart unchanged."
+            )
+        # Only a plain search-only reply can broaden a search. Never repurpose a
+        # checkout button, stale message or placement instruction as consent.
+        if _ALT_YES.fullmatch(raw_reply) and not t.incoming.reply_to:
+            t.vault.reset(m)
+            m.pending_clarification = None
+            m.pending_quantity = None
+            m.active_constraints.query = None
+            m.preferred_cuisine = None
+            m.detected_intent = "search"
+            return State(memory=m, broadened=True, route="clarify")
+        if t.incoming.decision or _ALT_AMBIGUOUS.match(raw_reply):
+            t.vault.reset(m)
+            m.pending_clarification = None
+            m.pending_quantity = None
+            raise Ask("What would you like to do next?")
     if parsed.problem:
         m.pending_meal = None
         m.detected_intent = "clarify"
@@ -144,32 +182,6 @@ async def understand(s: State, runtime: Runtime[Turn]) -> State:
                 data=view.model_dump(mode="json"),
                 message="\n".join(streaming.lines(view)),
             )
-    if m.pending_clarification == "other_options" and t.incoming.decision:
-        t.vault.reset(m)
-        m.pending_clarification = None
-        m.pending_quantity = None
-        if t.incoming.decision == "decline":
-            m.detected_intent = "clarify"
-            return State(
-                memory=m, route="respond", kind="declined", message="I left your cart unchanged."
-            )
-        # Only a plain reply can broaden a search. Never repurpose a checkout
-        # button, stale message or placement instruction as consent.
-        if t.incoming.reply_to or t.incoming.text.strip().casefold().rstrip(".!।") not in {
-            "yes",
-            "yes please",
-            "yes, please",
-            "हाँ",
-            "हां",
-            "haan",
-            "হ্যাঁ",
-            "জি হ্যাঁ",
-        }:
-            raise Ask("What would you like to do next?")
-        m.active_constraints.query = None
-        m.preferred_cuisine = None
-        m.detected_intent = "search"
-        return State(memory=m, route="clarify")
     # An approval is never inferred by the model. Any unrelated turn retires the old prompt.
     if t.incoming.decision == "approve" and m.pending_clarification in {"fresh", "cheaper"}:
         # A yes to a clarification can only read options or issue a new review.
@@ -370,6 +382,15 @@ async def rank(s: State, runtime: Runtime[Turn]) -> State:
             kind="clarification",
             message=streaming.options(choices) + "\nWhich option should I add?",
             data={"dishes": [d.model_dump() for d in choices]},
+            route="respond",
+        )
+    if s.get("broadened"):
+        return State(
+            memory=m,
+            kind="options",
+            message="Here are eligible alternatives within your limits:\n"
+            + streaming.options(choices),
+            data={"dishes": [d.model_dump() for d in choices], "alternatives": True},
             route="respond",
         )
     return State(

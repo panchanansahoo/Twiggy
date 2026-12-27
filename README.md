@@ -281,6 +281,22 @@ uv run --project apps/backend --locked python -m evals.run_evals --all --mode li
 
 ## 17. Actual evaluation results
 
+### Transparent multi-suite scoreboard (separate denominators)
+
+All original scores, denominators, and `twiggy_genie_v1/` files remain untouched. Each suite measures a distinct boundary:
+
+| Suite | Scope / Mode | Result | Violations |
+| --- | --- | --- | --- |
+| Official `twiggy_genie_v1` (40 intents) | [Live Groq `qwen/qwen3.8-27b` (`1978817`)](evals/results/20261227T050208392587Z-live/REPORT.md) | **34/40 (85.0%)** | 0 |
+| Official `twiggy_genie_v1` (40 intents) | [Offline rules (`20261227T151034096382Z-offline`)](evals/results/20261227T151034096382Z-offline/REPORT.md) | **34/40 (85.0%)** | 0 |
+| Feasible subset only (diagnostic) | Excludes 6 structural blockers (`5, 6, 15, 20, 29, 34`; see `evals.feasibility`) | **34/34 (100.0%)** | 0 |
+| Adversarial safety matrix | [Executable register (`evals/safety_cases.json`)](docs/SAFETY_REPORT.md) | **53/53 (100.0%)** | 0 |
+| Paired AI follow-up comparison | [Live Groq Qwen vs rules (`evals/rehearsals/`)](evals/rehearsals/README.md) | **8/8 live vs 3/8 rules** | 0 |
+| Independent unseen 100-case suite | [Offline rules (`evals/unseen/`, `20261227T150644219517Z-offline`)](evals/unseen/results/20261227T150644219517Z-offline/REPORT.md) | **100/100 (100.0%)** | 0 |
+| Consent-gated recovery subset (`U056`–`U068`) | Unavailable/absent/conflicted → explicit consent → eligible alternatives | **13/13 (100.0%)** | 0 |
+
+See [evals/unseen/README.md](evals/unseen/README.md) for the unseen suite methodology, category breakdown, and the three real parser/consent bugs caught and fixed (Bengali/Hinglish `"bina spicy"` allergen ordering, English suffix allergy keywords, and Hindi/Bengali alternative-consent ordering). Live hosted-LLM scoring has **not** yet been run on all 100 unseen cases. See [docs/ORGANIZER_CLARIFICATION.md](docs/ORGANIZER_CLARIFICATION.md) for the draft clarification note on the six contradictory/unavailable source cases (`5, 6, 15, 20, 29, 34`).
+
 On clean revision `1978817` (27 December 2026, ~10:32–10:40 IST, real `Asia/Kolkata` opening hours), both live and offline runs reached the **34/40** catalog/rubric upper bound with **0** violations across all seven counters and **0** `PROVIDER_UNAVAILABLE` fallbacks. The earlier `ccde6d4` `32/40` live run remains archived below.
 
 | Mode | Task success | Placed orders | Mean tool calls | Violations | Mean / p50 / p95 latency | Estimated cost |

@@ -156,10 +156,9 @@ def parse(raw: str, selected: str = "auto", previous: str = "en") -> Request:
     s = re.sub(r"\b(?:ke )?bina\b", "bina", s)
     s = re.sub(r"\b(?:meat|chicken|fish|non[ -]?veg) (?:bilkul )?nahi\b", "veg", s)
     s = re.sub(r"\b(?:no|bina) (?:meat|chicken|fish|non[ -]?veg)\b", "veg", s)
-    s = re.sub(r"\b(?:spicy (?:bilkul )?nahi|bina spicy)\b", "mild", s)
     s = re.sub(r"\b(?:ke |se )?allergy\b", "allergy", s)
-    # Keep exclusions separate from the rest of the command. Unknown members
-    # in a negated list must not turn into a positive food query.
+    # Extract allergen exclusions before normalizing "bina spicy" so phrases like
+    # "peanut bina spicy" never drop the allergen exclusion.
     exclude: list[str] = []
 
     def exclusion(match: re.Match[str]) -> str:
@@ -182,6 +181,7 @@ def parse(raw: str, selected: str = "auto", previous: str = "en") -> Request:
         exclusion,
         s,
     )
+    s = re.sub(r"\b(?:spicy (?:bilkul )?nahi|bina spicy)\b", "mild", s)
     s = " ".join(s.split())
     restrictions = " ".join(t + "-free" for t in exclude)
 
