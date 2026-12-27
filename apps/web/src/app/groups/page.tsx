@@ -104,16 +104,15 @@ export default function GroupsPage() {
 
   return (
     <main className="wrap py-8 space-y-8">
-      <section className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="flex items-center gap-2 text-3xl font-extrabold tracking-tight">
-            <Users size={28} /> Group orders
-          </h1>
-          <p className="muted mt-1">
-            Order together in {profile.city}. Everyone adds their own items; the
-            host locks, previews, and confirms checkout.
-          </p>
-        </div>
+      <section className="rounded-[28px] border border-[#ebd0b6] bg-gradient-to-br from-[#fff7ec] via-[#ffecd8] to-[#ffdfc0] p-6 shadow-[0_14px_36px_rgba(98,40,8,0.08)] sm:p-8">
+        <span className="section-eyebrow">Shared dining</span>
+        <h1 className="flex items-center gap-2.5 text-3xl font-extrabold tracking-tight">
+          <Users size={28} className="text-[#c03808]" /> Group orders
+        </h1>
+        <p className="mt-1.5 max-w-2xl text-sm text-[#4f3f33]">
+          Order together in {profile.city}. Everyone adds their own items; the
+          host locks, previews, and confirms checkout.
+        </p>
       </section>
 
       {issue && <Notice>{issue}</Notice>}
@@ -128,7 +127,7 @@ export default function GroupsPage() {
             <input
               id="group-title"
               name="title"
-              className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
+              className="min-h-10 w-full rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-2 text-sm focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
               placeholder="Friday team lunch"
               maxLength={120}
               value={title}
@@ -143,7 +142,7 @@ export default function GroupsPage() {
               <select
                 id="group-shared-diet"
                 name="shared_diet"
-                className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
+                className="min-h-10 w-full rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-2 text-sm focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
                 value={sharedDiet}
                 onChange={(e) => setSharedDiet(e.target.value)}
               >
@@ -166,7 +165,7 @@ export default function GroupsPage() {
                 min={0}
                 step={1}
                 inputMode="numeric"
-                className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
+                className="min-h-10 w-full rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-2 text-sm focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
                 placeholder="e.g. 1500"
                 value={budget}
                 onChange={(e) => setBudget(e.target.value)}
@@ -181,14 +180,15 @@ export default function GroupsPage() {
               {allergens.map((tag) => (
                 <label
                   key={tag}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#dfdcd6] px-3 py-1 text-sm"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d9cfc2] bg-[#fffdfb] px-3 py-1.5 text-sm capitalize transition has-[:checked]:border-[#f0a777] has-[:checked]:bg-[#fff2e6] has-[:checked]:text-[#b43608]"
                 >
                   <input
                     type="checkbox"
+                    className="accent-[#d6420c]"
                     checked={sharedAllergens.includes(tag)}
                     onChange={() => toggleAllergen(tag)}
                   />
-                  {tag.replace("_", " ")}
+                  {tag.replaceAll("_", " ")}
                 </label>
               ))}
             </div>
@@ -213,7 +213,7 @@ export default function GroupsPage() {
             <input
               id="group-invite-input"
               name="invite_token"
-              className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
+              className="min-h-10 w-full rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-2 text-sm focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
               placeholder="https://.../groups/join#token=..."
               value={inviteInput}
               onChange={(e) => setInviteInput(e.target.value)}
@@ -243,15 +243,15 @@ export default function GroupsPage() {
               <Link
                 key={g.group_id}
                 href={`/groups/${g.group_id}`}
-                className="block-card flex items-center justify-between gap-4 transition hover:border-[#ffb690]"
+                className="block-card flex items-center justify-between gap-4 transition hover:-translate-y-0.5 hover:border-[#f0ae83]"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <strong className="truncate text-lg">{g.title}</strong>
-                    <span className="rounded-full bg-[#fff1e9] px-2.5 py-0.5 text-xs font-bold uppercase text-[#a1330b]">
+                    <span className="rounded-full border border-[#f3c4a4] bg-[#fff2e6] px-2.5 py-0.5 text-xs font-bold uppercase text-[#b43608]">
                       {g.role}
                     </span>
-                    <span className="rounded-full bg-[#f4f3f1] px-2.5 py-0.5 text-xs font-bold uppercase text-[#554e48]">
+                    <span className="rounded-full border border-[#e7dfd4] bg-[#f3ece2] px-2.5 py-0.5 text-xs font-bold uppercase text-[#4d433b]">
                       {g.status}
                     </span>
                   </div>

@@ -63,7 +63,7 @@ export function Add({ dish }: { dish: Dish }) {
       dish.eligible === false)
   )
     return (
-      <span className="add text-xs">
+      <span className="add add-muted text-xs">
         {dish.is_open === false ? "Closed" : "Unavailable"}
       </span>
     );
@@ -212,7 +212,7 @@ export function CartPanel({
       {limit != null && <p className="muted">Budget {money(limit)}</p>}
       {cartError && <Notice retry={refreshCart}>{cartError}</Notice>}
       {cart.warnings.map((w) => (
-        <p className="fine" key={w}>
+        <p className="cart-warning" key={w}>
           {w.replaceAll("_", " ")}
         </p>
       ))}

@@ -1,8 +1,60 @@
 "use client";
-import { useRef, useEffect, type ReactNode } from "react";
-import { AlertCircle, Leaf, X, Utensils, Clock3 } from "lucide-react";
+import { useRef, useEffect, useState, type ReactNode } from "react";
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  Leaf,
+  X,
+  Utensils,
+  Clock3,
+  Flame,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cuisines, type Dish } from "@/lib/shop";
+
+export function CopyButton({
+  value,
+  label = "Copy",
+  copiedLabel = "Copied",
+  className = "",
+}: {
+  value: string;
+  label?: string;
+  copiedLabel?: string;
+  className?: string;
+}) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setState("idle"), 2000);
+  }
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      className={className}
+      onClick={() => void copy()}
+    >
+      {state === "copied" ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+      <span aria-live="polite">
+        {state === "copied"
+          ? copiedLabel
+          : state === "failed"
+            ? "Copy failed"
+            : label}
+      </span>
+    </Button>
+  );
+}
 
 export function Dialog({
   title,
@@ -29,8 +81,9 @@ export function Dialog({
         if (e.target === ref.current) onClose();
       }}
     >
+      <div className="sheet-grabber" aria-hidden />
       <div className="sheet-body">
-        <div className="flex items-center justify-between mb-4">
+        <div className="sheet-header">
           <h2>{title}</h2>
           <button aria-label="Close" className="icon-btn" onClick={onClose}>
             <X />
@@ -41,6 +94,7 @@ export function Dialog({
     </dialog>
   );
 }
+
 export function Notice({
   children,
   retry,
@@ -60,16 +114,26 @@ export function Notice({
     </div>
   );
 }
+
 export function Skeleton({ n = 4 }: { n?: number }) {
   return (
-    <div className="restaurant-grid" role="status" aria-label="Loading">
+    <div
+      className={n === 1 ? "skeleton-stack" : "restaurant-grid"}
+      role="status"
+      aria-label="Loading"
+    >
       <span className="sr-only">Loading</span>
       {Array.from({ length: n }, (_, i) => (
-        <div className="skeleton" key={i} />
+        <div className="skeleton-card" key={i}>
+          <div className="skeleton skeleton-media" />
+          <div className="skeleton skeleton-line skeleton-line-lg" />
+          <div className="skeleton skeleton-line skeleton-line-sm" />
+        </div>
       ))}
     </div>
   );
 }
+
 const kinds = [
   /dosa|upma/i,
   /paneer|butter chicken|rogan/i,
@@ -89,6 +153,7 @@ const kinds = [
   /fish/i,
 ];
 const indices = [3, 1, 0, 2, 4, 5, 6, 7];
+
 export function Food({
   cuisine,
   name,
@@ -117,6 +182,24 @@ export function Food({
     </div>
   );
 }
+
+export function SpiceMeter({ level, label = "Spice" }: { level: number; label?: string }) {
+  const clamped = Math.max(0, Math.min(5, Math.round(level)));
+  return (
+    <span className="spice-meter" title={`${label} ${clamped}/5`}>
+      <Flame size={12} aria-hidden />
+      <span>
+        {label} {clamped}/5
+      </span>
+      <span className="spice-dots" aria-hidden>
+        {[1, 2, 3, 4, 5].map((step) => (
+          <i key={step} className={step <= clamped ? "on" : undefined} />
+        ))}
+      </span>
+    </span>
+  );
+}
+
 export function Diet({ dish }: { dish: Dish }) {
   return (
     <div className="diet">
@@ -128,14 +211,14 @@ export function Diet({ dish }: { dish: Dish }) {
             : "Non-veg"}
       </span>
       {dish.jain_friendly && (
-        <span>
-          <Leaf size={13} />
+        <span className="diet-jain">
+          <Leaf size={12} />
           Jain
         </span>
       )}
       {dish.eta_minutes != null && (
         <span className="time">
-          <Clock3 size={13} />
+          <Clock3 size={12} />
           {dish.eta_minutes} min
         </span>
       )}

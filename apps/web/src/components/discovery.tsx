@@ -1,5 +1,12 @@
 "use client";
-import { useEffect, useMemo, useState, useRef, useSyncExternalStore, type FormEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useRef,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,6 +26,10 @@ import {
   ChevronLeft,
   ChevronRight,
   X,
+  ShieldCheck,
+  Languages,
+  LockKeyhole,
+  UtensilsCrossed,
 } from "lucide-react";
 import { useShop } from "@/app/providers";
 import {
@@ -30,7 +41,7 @@ import {
   type Dish,
   money,
 } from "@/lib/shop";
-import { Dialog, Food, Notice, Skeleton, Diet } from "./common";
+import { Dialog, Food, Notice, Skeleton, Diet, SpiceMeter } from "./common";
 import { Spark } from "./brand";
 import { Button } from "@/components/ui/button";
 import { Add } from "./cart";
@@ -52,16 +63,25 @@ function Hero() {
           fill
           preload
           fetchPriority="high"
-          sizes="(max-width: 767px) 44vw, 54vw"
+          sizes="(max-width: 767px) 48vw, 54vw"
           className="hero-photo-img"
         />
+        <div className="hero-photo-vignette" aria-hidden />
       </div>
       <div className="hero-copy">
+        <span className="hero-eyebrow">
+          <Spark size={13} />
+          AI Culinary Concierge
+        </span>
         <h1>
           What are you
           <br />
           <em>craving today?</em>
         </h1>
+        <p className="hero-sub">
+          Discover curated local kitchens checked against your diet, allergies,
+          and budget before anything hits your cart.
+        </p>
         <form
           className="ask-bar"
           onSubmit={(e) => {
@@ -69,7 +89,9 @@ function Hero() {
             start(query.trim());
           }}
         >
-          <Spark size={26} />
+          <span className="ask-spark" aria-hidden>
+            <Spark size={21} />
+          </span>
           <input
             id="hero-ask-genie"
             name="prompt"
@@ -80,13 +102,13 @@ function Hero() {
             placeholder="Ask Genie for food ideas…"
           />
           <button aria-label="Send to Genie">
-            <ArrowUp strokeWidth={2.4} />
+            <ArrowUp strokeWidth={2.5} />
           </button>
         </form>
         <div className="quick">
           {[Flame, Leaf, Timer].map((Icon, i) => (
             <button key={i} onClick={() => start(prompts[i])}>
-              <Icon size={16} />
+              <Icon size={15} />
               <span className="hidden md:inline">
                 {["Spicy veg under ₹300", "Jain dinner", "Under 30 min"][i]}
               </span>
@@ -97,9 +119,66 @@ function Hero() {
           ))}
         </div>
       </div>
+      <div className="hero-float hero-float-top" aria-hidden>
+        <span className="hero-float-icon emerald">
+          <ShieldCheck size={16} />
+        </span>
+        <div>
+          <strong>Allergen-guarded</strong>
+          <span>Checked before cart</span>
+        </div>
+      </div>
+      <div className="hero-float hero-float-bottom" aria-hidden>
+        <span className="hero-float-dot" />
+        <div>
+          <strong>Live IST menus</strong>
+          <span>Real-time kitchen hours</span>
+        </div>
+      </div>
     </section>
   );
 }
+
+function TrustStrip() {
+  const items = [
+    {
+      icon: ShieldCheck,
+      title: "Diet & allergen guards",
+      note: "Fail-closed checks on every dish",
+    },
+    {
+      icon: Clock3,
+      title: "Live kitchen hours",
+      note: "Verified in IST on checkout",
+    },
+    {
+      icon: LockKeyhole,
+      title: "2-stage approval",
+      note: "Extra confirmation above ₹2,000",
+    },
+    {
+      icon: Languages,
+      title: "Multilingual Genie",
+      note: "English, हिन्दी, Hinglish & বাংলা",
+    },
+  ];
+  return (
+    <section className="trust-strip" aria-label="How Twiggy keeps orders safe">
+      {items.map(({ icon: Icon, title, note }) => (
+        <div className="trust-item" key={title}>
+          <span className="trust-icon" aria-hidden>
+            <Icon size={17} strokeWidth={2.1} />
+          </span>
+          <div>
+            <strong>{title}</strong>
+            <span>{note}</span>
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function Cuisines({
   value,
   select,
@@ -121,7 +200,10 @@ function Cuisines({
   return (
     <section className="categories">
       <div className="section-heading">
-        <h2>Explore by cuisine</h2>
+        <div>
+          <span className="section-eyebrow">Curated plates</span>
+          <h2>Explore by cuisine</h2>
+        </div>
         <div className="flex gap-2">
           <button
             className="round"
@@ -149,14 +231,16 @@ function Cuisines({
               onClick={() => select(value === c ? "" : c)}
               aria-pressed={value === c}
             >
-              <span
-                className="cuisine-img"
-                style={{
-                  backgroundPosition:
-                    ((i % 4) * 100) / 3 + "% " + (i >= 4 ? 100 : 0) + "%",
-                }}
-              />
-              {c}
+              <span className="cuisine-pedestal">
+                <span
+                  className="cuisine-img"
+                  style={{
+                    backgroundPosition:
+                      ((i % 4) * 100) / 3 + "% " + (i >= 4 ? 100 : 0) + "%",
+                  }}
+                />
+              </span>
+              <span className="cuisine-label">{c}</span>
             </button>
           );
         })}
@@ -188,8 +272,10 @@ function Restaurant({
       <Link href={"/restaurants/" + r.id}>
         <div className="cover">
           <Food cuisine={r.cuisine} variant={variant} />
+          <div className="cover-scrim" aria-hidden />
           <span className={"eta" + (!r.is_open ? " closed" : "")}>
-            <Clock3 size={14} />
+            {r.is_open && <span className="eta-dot" aria-hidden />}
+            <Clock3 size={13} />
             {!r.is_open
               ? "Closed"
               : eta != null
@@ -200,28 +286,36 @@ function Restaurant({
         <div className="venue-copy">
           <div className="flex gap-2 justify-between items-start">
             <h3>{r.name}</h3>
-            <span className="rating">
-              <Star fill="currentColor" size={13} />
+            <span className="rating tabular-nums">
+              <Star fill="currentColor" size={11} />
               {r.rating.toFixed(1)}
             </span>
           </div>
           <p>
-            {r.cuisine}
-            {minPrice !== null && " · From " + money(minPrice)}
+            <span>{r.cuisine}</span>
+            {minPrice !== null && (
+              <>
+                <span className="meta-dot" aria-hidden>
+                  ·
+                </span>
+                <span className="tabular-nums">From {money(minPrice)}</span>
+              </>
+            )}
           </p>
         </div>
       </Link>
       <button
         className="heart"
-        aria-label={"Save " + r.name}
+        aria-label={isSaved ? "Remove " + r.name + " from saved" : "Save " + r.name}
         aria-pressed={isSaved}
         onClick={() => onToggle(r.id)}
       >
-        <Heart size={18} fill={isSaved ? "currentColor" : "none"} />
+        <Heart size={17} fill={isSaved ? "currentColor" : "none"} />
       </button>
     </article>
   );
 }
+
 type Relaxation = {
   key: "open_now" | "max_price" | "max_eta" | "spice" | "min_rating";
   label: string;
@@ -242,6 +336,7 @@ const empty = {
   max_eta: "",
   min_rating: "",
 };
+
 export function Discovery({
   home = false,
   initialQuery = "",
@@ -349,18 +444,24 @@ export function Discovery({
   return (
     <main className="wrap discovery">
       {home ? (
-        <Hero />
+        <>
+          <Hero />
+          <TrustStrip />
+        </>
       ) : (
         <div className="explore-title">
-          <h1>Explore restaurants</h1>
+          <div>
+            <span className="section-eyebrow">Live catalog</span>
+            <h1>Explore restaurants</h1>
+          </div>
           <Link href="/genie" className="text-link">
-            <Spark /> Ask Genie
+            <Spark size={16} /> Ask Genie
           </Link>
         </div>
       )}
       {!home && (
         <form onSubmit={submit} className="search">
-          <Search size={20} />
+          <Search size={19} />
           <input
             id="explore-search"
             name="query"
@@ -369,6 +470,20 @@ export function Discovery({
             value={word}
             onChange={(e) => setWord(e.target.value)}
           />
+          {word && (
+            <button
+              type="button"
+              className="search-clear"
+              aria-label="Clear search"
+              onClick={() => {
+                setWord("");
+                setTerm("");
+                setPage(1);
+              }}
+            >
+              <X size={16} />
+            </button>
+          )}
           <Button type="submit">Search</Button>
         </form>
       )}
@@ -382,15 +497,24 @@ export function Discovery({
       />
       <section className="venue-section" ref={section}>
         <div className="section-heading">
-          <h2>
-            {cuisine
-              ? cuisine + " restaurants"
-              : saved
-                ? "Saved restaurants"
-                : "Restaurants near you"}
-          </h2>
+          <div>
+            <span className="section-eyebrow">
+              {profile?.city ? `Delivering in ${profile.city}` : "Local kitchens"}
+            </span>
+            <h2>
+              {cuisine
+                ? cuisine + " restaurants"
+                : saved
+                  ? "Saved restaurants"
+                  : "Restaurants near you"}
+            </h2>
+          </div>
           <div className="filters">
-            <button className="pill" onClick={() => open(true)}>
+            <button
+              className="pill"
+              aria-pressed={count > 0 || saved}
+              onClick={() => open(true)}
+            >
               <SlidersHorizontal />
               Filters{count > 0 ? " · " + count : ""}
             </button>
@@ -412,7 +536,7 @@ export function Discovery({
             </label>
             {home && (
               <Link className="text-link" href="/explore">
-                View all <ArrowRight size={16} />
+                View all <ArrowRight size={15} />
               </Link>
             )}
           </div>
@@ -431,7 +555,9 @@ export function Discovery({
           </Notice>
         ) : !venues?.length ? (
           <div className="empty">
-            <Search />
+            <div className="empty-art">
+              <Search size={28} />
+            </div>
             <h3>No matching restaurants</h3>
             <p>
               Try another dish or adjust a non-safety filter. Dietary and
@@ -500,8 +626,10 @@ export function Discovery({
               }}
             >
               Previous
-            </Button>{" "}
-            {page} / {result.data?.total_pages}{" "}
+            </Button>
+            <span className="pager-count tabular-nums">
+              {page} / {result.data?.total_pages}
+            </span>
             <Button
               variant="outline"
               disabled={page >= result.data!.total_pages}
@@ -634,20 +762,36 @@ export function Menu({ id }: { id: string }) {
         <ChevronLeft size={16} /> All restaurants
       </Link>
       <section className="menu-head">
-        <div>
-          <span className="rating">
-            <Star fill="currentColor" size={14} />
-            {r.rating.toFixed(1)}
-          </span>
+        <div className="menu-head-copy">
+          <div className="menu-head-badges">
+            <span className="rating tabular-nums">
+              <Star fill="currentColor" size={12} />
+              {r.rating.toFixed(1)}
+            </span>
+            <span className={"status-pill" + (r.is_open ? " open" : " closed")}>
+              <i aria-hidden />
+              {r.is_open ? "Open now" : "Closed"}
+            </span>
+          </div>
           <h1>{r.name}</h1>
-          <p>
-            {r.cuisine} · {r.city}
-          </p>
-          <p className="muted">
-            {r.is_open ? "Open" : "Closed"} · {r.open_hours} IST
+          <p className="menu-head-meta">
+            <span>
+              <UtensilsCrossed size={14} aria-hidden /> {r.cuisine}
+            </span>
+            <span className="meta-dot" aria-hidden>
+              ·
+            </span>
+            <span>{r.city}</span>
+            <span className="meta-dot" aria-hidden>
+              ·
+            </span>
+            <span className="tabular-nums">{r.open_hours} IST</span>
           </p>
         </div>
-        <Food cuisine={r.cuisine} />
+        <div className="menu-head-media">
+          <Food cuisine={r.cuisine} />
+          <div className="menu-head-fade" aria-hidden />
+        </div>
       </section>
       <div className="menu-search">
         <label className="search">
@@ -658,6 +802,16 @@ export function Menu({ id }: { id: string }) {
             placeholder="Search this menu"
             onChange={(e) => setSearch(e.target.value)}
           />
+          {search && (
+            <button
+              type="button"
+              className="search-clear"
+              aria-label="Clear menu search"
+              onClick={() => setSearch("")}
+            >
+              <X size={16} />
+            </button>
+          )}
         </label>
         <button
           className="pill"
@@ -669,32 +823,53 @@ export function Menu({ id }: { id: string }) {
         </button>
       </div>
       {cartError && <Notice retry={refreshCart}>{cartError}</Notice>}
-      <h2>
-        Menu <span className="muted">({rows.length})</span>
-      </h2>
-      <p className="fine my-3">
-        Filtered by your preferences. Photos illustrate the cuisine. Kitchens
-        cannot guarantee against cross-contact.
-      </p>
+      <div className="menu-section-head">
+        <h2>
+          Menu <span className="menu-count tabular-nums">{rows.length}</span>
+        </h2>
+        <p className="fine">
+          Filtered by your preferences · Illustrative photos · Cross-contact
+          unverified
+        </p>
+      </div>
       {!rows.length && (
-        <div className="empty">No dishes match these filters.</div>
+        <div className="empty">
+          <div className="empty-art">
+            <Search size={24} />
+          </div>
+          <h3>No dishes match</h3>
+          <p>Try a different dish name or turn off the veg-only filter.</p>
+        </div>
       )}
       <div className="menu-grid">
         {rows.map((d) => (
           <article key={d.id} className="menu-item">
-            <div>
+            <div className="menu-item-body">
               <Diet dish={d} />
               <h3>{d.name}</h3>
-              <strong>{money(d.price_paise)}</strong>
-              <p className="fine">
-                Spice {d.spice_level}/5 ·{" "}
-                {d.allergens?.length
-                  ? "Contains " +
-                    d.allergens.map((a) => a.replaceAll("_", " ")).join(", ")
-                  : d.allergens
-                    ? "No listed allergens"
-                    : "Allergens unknown"}
-              </p>
+              <strong className="dish-cost tabular-nums">
+                {money(d.price_paise)}
+              </strong>
+              <div className="dish-meta-row">
+                <SpiceMeter level={d.spice_level} />
+                <span
+                  className={
+                    "allergen-note" +
+                    (d.allergens?.length
+                      ? " has-allergen"
+                      : d.allergens
+                        ? ""
+                        : " unknown")
+                  }
+                >
+                  {d.allergens?.length
+                    ? "Contains " +
+                      d.allergens.map((a) => a.replaceAll("_", " ")).join(", ")
+                    : d.allergens
+                      ? "No listed allergens"
+                      : "Allergens unknown"}
+                </span>
+              </div>
             </div>
             <div className="menu-art">
               <Food name={d.name} cuisine={r.cuisine} />

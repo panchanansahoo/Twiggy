@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { post, Rejection } from "./api";
 
 export const field =
-  "mt-2 block min-h-12 w-full rounded-xl border bg-card px-3 text-base font-medium";
+  "mt-2 block min-h-12 w-full rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 text-base font-medium focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20";
 
 export function Connect({
   onReview,
@@ -93,9 +93,9 @@ export function Connect({
   }
 
   return (
-    <section className="mx-auto max-w-md rounded-3xl border bg-card p-6 shadow-xs sm:mt-6 sm:p-9">
-      <span className="mb-6 grid size-12 place-items-center rounded-2xl bg-orange-50 text-brand">
-        <ShoppingBag aria-hidden />
+    <section className="mx-auto max-w-md rounded-3xl border border-[#e7dfd4] bg-[#fffdfb] p-6 shadow-[0_14px_38px_rgba(62,28,8,0.08)] sm:mt-6 sm:p-9">
+      <span className="brand-icon mb-6">
+        <ShoppingBag aria-hidden size={24} />
       </span>
       <h1 className="text-3xl font-extrabold tracking-tight">
         {orders ? "Your orders" : "Checkout"}

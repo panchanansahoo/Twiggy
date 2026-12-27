@@ -35,9 +35,11 @@ function Receipt({ result, token }: { result: Result; token?: string }) {
   return (
     <section
       role="status"
-      className="mx-auto max-w-lg space-y-4 rounded-3xl border bg-card p-7 shadow-xs"
+      className="mx-auto max-w-lg space-y-4 rounded-3xl border border-[#c6ebd3] bg-[#fffdfb] p-8 shadow-[0_14px_38px_rgba(62,28,8,0.08)]"
     >
-      <CheckCircle2 className="size-10 text-ring" aria-hidden />
+      <div className="grid size-14 place-items-center rounded-2xl bg-[#e7f6ec] text-[#146331]">
+        <CheckCircle2 className="size-8" aria-hidden />
+      </div>
       {result.status === "placed" ? (
         <>
           <h1 className="text-3xl font-extrabold">Order placed</h1>
@@ -176,7 +178,7 @@ export function Checkout() {
       </h1>
       <div className="grid items-start gap-6 md:grid-cols-[1.35fr_1fr]">
         <Details review={review} />
-        <section className="space-y-5 rounded-3xl border bg-card p-5 shadow-xs sm:p-7">
+        <section className="space-y-5 rounded-3xl border border-[#e7dfd4] bg-[#fffdfb] p-5 shadow-[0_10px_30px_rgba(62,28,8,0.06)] sm:p-7">
           <h2 className="flex items-center gap-2 font-bold text-primary">
             <ShieldCheck className="size-5" aria-hidden />
             {challenge
@@ -238,8 +240,8 @@ export function Checkout() {
                   />
                 </label>
               )}
-              <p className="flex items-center gap-2 text-sm font-semibold tabular-nums text-ring">
-                <Hourglass aria-hidden className="size-4" /> Approval expires in{" "}
+              <p className="inline-flex w-fit items-center gap-2 rounded-full border border-[#c6ebd3] bg-[#e7f6ec] px-3 py-1 text-xs font-bold tabular-nums text-[#146331]">
+                <Hourglass aria-hidden className="size-3.5" /> Approval expires in{" "}
                 {seconds}s
               </p>
               <div className="grid gap-2">

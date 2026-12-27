@@ -37,7 +37,7 @@ export default function Home() {
       <main className="page-width">
         <ServiceStatus />
       </main>
-      <footer className="page-width flex justify-between py-7 text-xs font-medium text-muted-foreground">
+      <footer className="page-width mt-auto flex justify-between py-7 text-xs font-medium text-muted-foreground">
         <span>Twiggy Genie</span><span className="font-mono">v{version}</span>
       </footer>
     </>

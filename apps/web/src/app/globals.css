@@ -1,18 +1,34 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fafaf8;
-  --foreground: #191919;
-  --card: #fff;
+  --background: #faf7f2;
+  --foreground: #1b1612;
+  --card: #fffdfb;
   --card-foreground: var(--foreground);
-  --primary: #c83b0b;
+  --primary: #c03808;
   --primary-foreground: #fff;
-  --muted: #f4f3ef;
-  --muted-foreground: #686868;
-  --border: #e8e6e2;
-  --ring: #16803c;
+  --muted: #f3eee6;
+  --muted-foreground: #5e564e;
+  --border: #e6dfd5;
+  --ring: #15803d;
   --brand: #f65d21;
   --radius: 1rem;
+  --surface-tint: #fff7ee;
+  --ink-strong: #1b1612;
+  --ink-soft: #5b524a;
+  --ember-50: #fff5ed;
+  --ember-100: #ffe8d6;
+  --ember-200: #ffc9a3;
+  --ember-500: #f65d21;
+  --ember-600: #d9430d;
+  --ember-700: #b83607;
+  --emerald-700: #15803d;
+  --emerald-800: #166534;
+  --shadow-xs: 0 1px 2px rgba(56, 26, 8, 0.05), 0 0 0 1px rgba(96, 56, 24, 0.04);
+  --shadow-sm: 0 4px 12px rgba(62, 28, 8, 0.06), 0 1px 3px rgba(62, 28, 8, 0.04);
+  --shadow-md: 0 12px 32px rgba(62, 28, 8, 0.09), 0 2px 8px rgba(62, 28, 8, 0.04);
+  --shadow-lg: 0 24px 56px rgba(48, 22, 6, 0.14), 0 6px 18px rgba(48, 22, 6, 0.06);
+  --shadow-ember: 0 10px 26px rgba(217, 67, 13, 0.24), 0 2px 6px rgba(217, 67, 13, 0.16);
 }
 
 @theme inline {
@@ -31,13 +47,37 @@
 }
 
 @layer base {
-  * { @apply border-border; }
-  body { @apply bg-background text-foreground font-sans antialiased; }
-  button:not(:disabled) { cursor: pointer; }
-  :focus-visible { @apply outline-2 outline-offset-4 outline-ring; }
+  * {
+    @apply border-border;
+  }
+  html {
+    background-color: var(--background);
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    display: flex;
+    flex-direction: column;
+    background-image:
+      radial-gradient(ellipse 90% 420px at 50% -120px, rgba(255, 223, 191, 0.42), transparent 68%),
+      radial-gradient(circle 480px at 96% 180px, rgba(255, 234, 210, 0.26), transparent 72%);
+    background-repeat: no-repeat;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    min-height: 100dvh;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-4 outline-ring;
+  }
+  ::selection {
+    background: rgba(246, 93, 33, 0.18);
+    color: var(--ink-strong);
+  }
 }
 
 @utility page-width {
-  width: min(60rem, 100% - clamp(2rem, 9vw, 6rem));
+  width: min(64rem, 100% - clamp(2rem, 8vw, 5.5rem));
   margin-inline: auto;
 }

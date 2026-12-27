@@ -4,7 +4,6 @@ import { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Copy,
   Lock,
   Minus,
   Plus,
@@ -18,7 +17,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Diet, Notice, Skeleton } from "@/components/common";
+import { CopyButton, Diet, Notice, Skeleton, SpiceMeter } from "@/components/common";
 import { useShop } from "@/app/providers";
 import { api, diets, type Dish, explain, money, type Venue } from "@/lib/shop";
 import { rupees } from "@/app/checkout/api";
@@ -337,13 +336,13 @@ export default function GroupDetailPage({
             <Users size={26} /> {group.title}
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="rounded-full bg-[#fff1e9] px-2.5 py-0.5 text-xs font-bold uppercase text-[#a1330b]">
+            <span className="rounded-full border border-[#f3c4a4] bg-[#fff2e6] px-2.5 py-0.5 text-xs font-bold uppercase text-[#b43608]">
               {group.role}
             </span>
-            <span className="rounded-full bg-[#f4f3f1] px-2.5 py-0.5 text-xs font-bold uppercase text-[#554e48]">
+            <span className="rounded-full border border-[#e7dfd4] bg-[#f3ece2] px-2.5 py-0.5 text-xs font-bold uppercase text-[#4d433b]">
               {group.status}
             </span>
-            <span className="muted">
+            <span className="muted tabular-nums">
               {group.city} · v{group.version} · {live ? "Live sync on" : "Reconnecting…"}
             </span>
           </div>
@@ -394,7 +393,7 @@ export default function GroupDetailPage({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             {group.shared_safety.verified_for_all_members ? (
-              <ShieldCheck size={22} className="shrink-0 text-[#1b7a43]" />
+              <ShieldCheck size={22} className="shrink-0 text-[#146331]" />
             ) : (
               <ShieldAlert size={22} className="shrink-0 text-[#b45309]" />
             )}
@@ -425,14 +424,14 @@ export default function GroupDetailPage({
           )}
         </div>
         {isHost && isOpen && editingRules && (
-          <form onSubmit={saveRules} className="space-y-3 border-t border-[#ece9e4] pt-3 text-sm">
+          <form onSubmit={saveRules} className="space-y-3 border-t border-[#e7dfd4] pt-3 text-sm">
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block space-y-1">
                 <span className="text-xs font-semibold">Group name</span>
                 <input
                   id="edit-group-title"
                   name="title"
-                  className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-1.5"
+                  className="min-h-10 w-full rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-1.5 focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
                   maxLength={120}
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
@@ -443,7 +442,7 @@ export default function GroupDetailPage({
                 <select
                   id="edit-group-diet"
                   name="shared_diet"
-                  className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-1.5"
+                  className="min-h-10 w-full rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-1.5 focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
                   value={editDiet}
                   onChange={(e) => setEditDiet(e.target.value)}
                 >
@@ -464,7 +463,7 @@ export default function GroupDetailPage({
                   min={0}
                   step={1}
                   inputMode="numeric"
-                  className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-1.5"
+                  className="min-h-10 w-full rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-1.5 focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
                   placeholder="Optional"
                   value={editBudget}
                   onChange={(e) => setEditBudget(e.target.value)}
@@ -477,7 +476,7 @@ export default function GroupDetailPage({
                 {allergens.map((tag) => (
                   <label
                     key={tag}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#dfdcd6] px-2.5 py-0.5 text-xs"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d9cfc2] bg-[#fffdfb] px-2.5 py-1 text-xs capitalize has-[:checked]:border-[#f0a777] has-[:checked]:bg-[#fff2e6] has-[:checked]:text-[#b43608]"
                   >
                     <input
                       type="checkbox"
@@ -513,7 +512,7 @@ export default function GroupDetailPage({
       </section>
 
       {group.status === "ordered" && group.placed_order_id && (
-        <section className="block-card flex flex-wrap items-center justify-between gap-4 border-[#1b7a43]">
+        <section className="block-card flex flex-wrap items-center justify-between gap-4 border-[#bfe6cd] bg-[#f3fbf6]">
           <div>
             <h2 className="text-xl font-bold">Group order placed</h2>
             <p className="muted text-sm">
@@ -561,7 +560,7 @@ export default function GroupDetailPage({
                     id="group-restaurant-select"
                     name="restaurant_id"
                     aria-label="Choose restaurant"
-                    className="rounded-xl border border-[#dfdcd6] bg-white px-3 py-2 text-sm"
+                    className="min-h-10 rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-2 text-sm focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
                     value={group.restaurant?.id ?? ""}
                     disabled={busy}
                     onChange={(e) => {
@@ -608,19 +607,19 @@ export default function GroupDetailPage({
                 {group.items.map((item) => (
                   <li
                     key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#ece9e4] p-3"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7dfd4] bg-[#faf7f2] p-3.5"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <strong>{item.name}</strong>
-                        <span className="rounded-full bg-[#fff1e9] px-2 py-0.5 text-xs font-bold text-[#a1330b]">
+                        <span className="rounded-full border border-[#f3c4a4] bg-[#fff2e6] px-2 py-0.5 text-xs font-bold text-[#b43608]">
                           {item.is_mine ? "You" : displayName(item.owner_name)}
                         </span>
                       </div>
-                      <p className="muted text-xs">
+                      <p className="muted text-xs tabular-nums">
                         {money(item.unit_price_paise)} each ·{" "}
                         {item.allergens?.length
-                          ? `Contains ${item.allergens.join(", ")}`
+                          ? `Contains ${item.allergens.map((a) => a.replaceAll("_", " ")).join(", ")}`
                           : item.allergens
                             ? "No declared allergens"
                             : "Allergen metadata incomplete"}
@@ -708,7 +707,7 @@ export default function GroupDetailPage({
                 <input
                   id="group-menu-search"
                   name="dish_name"
-                  className="rounded-xl border border-[#dfdcd6] bg-white px-3 py-1.5 text-sm"
+                  className="min-h-10 rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-1.5 text-sm focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
                   placeholder="Search menu…"
                   value={dishQuery}
                   onChange={(e) => setDishQuery(e.target.value)}
@@ -729,22 +728,27 @@ export default function GroupDetailPage({
                     return (
                       <li
                         key={dishId}
-                        className="flex flex-col justify-between gap-2 rounded-xl border border-[#ece9e4] p-3"
+                        className="flex flex-col justify-between gap-3 rounded-2xl border border-[#e7dfd4] bg-[#faf7f2] p-3.5"
                       >
                         <div>
                           <strong className="block">{dish.name}</strong>
                           <Diet dish={dish} />
-                          <p className="muted mt-1 text-xs">
-                            Spice {dish.spice_level}/5
-                            {dish.allergens?.length
-                              ? ` · Contains ${dish.allergens.join(", ")}`
-                              : ""}
-                          </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <SpiceMeter level={dish.spice_level} />
+                            {!!dish.allergens?.length && (
+                              <span className="allergen-note has-allergen">
+                                Contains{" "}
+                                {dish.allergens
+                                  .map((a) => a.replaceAll("_", " "))
+                                  .join(", ")}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <div className="flex items-center justify-between">
-                          <strong>{money(dish.price_paise)}</strong>
+                          <strong className="tabular-nums">{money(dish.price_paise)}</strong>
                           <Button
-                            className="min-h-8 px-2.5 text-xs"
+                            className="min-h-9 px-3 text-xs"
                             disabled={busy || !dishId}
                             onClick={() =>
                               void act(() =>
@@ -810,8 +814,8 @@ export default function GroupDetailPage({
                 </li>
               ))}
             </ul>
-            <hr className="border-[#ece9e4]" />
-            <dl className="space-y-1 text-sm">
+            <hr className="border-dashed border-[#cfc5b8]" />
+            <dl className="space-y-1.5 text-sm tabular-nums">
               <div className="flex justify-between">
                 <dt className="muted">Subtotal</dt>
                 <dd>{money(group.subtotal_paise)}</dd>
@@ -847,7 +851,7 @@ export default function GroupDetailPage({
                   <select
                     id="group-invite-expiry"
                     name="expires_in"
-                    className="ml-2 rounded-lg border border-[#dfdcd6] bg-white px-2 py-1"
+                    className="ml-2 min-h-9 rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-2.5 py-1 focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
                     value={inviteMinutes}
                     onChange={(e) => setInviteMinutes(Number(e.target.value))}
                   >
@@ -862,15 +866,14 @@ export default function GroupDetailPage({
                 </Button>
               </div>
               {inviteLink && (
-                <div className="space-y-2 rounded-xl bg-[#fff8f4] p-2 text-xs">
+                <div className="space-y-2 rounded-xl border border-dashed border-[#f0c09a] bg-[#fff8f0] p-3 text-xs">
                   <p className="break-all font-mono">{inviteLink}</p>
-                  <Button
+                  <CopyButton
+                    value={inviteLink}
+                    label="Copy link"
+                    copiedLabel="Copied link!"
                     className="min-h-8 px-2.5 text-xs"
-                    variant="outline"
-                    onClick={() => void navigator.clipboard.writeText(inviteLink)}
-                  >
-                    <Copy size={13} /> Copy link
-                  </Button>
+                  />
                 </div>
               )}
               {!!group.invites.length && (
@@ -931,7 +934,7 @@ export default function GroupDetailPage({
                     id="group-confirm-total"
                     name="approved_total"
                     aria-label="Confirm exact total in rupees"
-                    className="w-full rounded-xl border border-[#dfdcd6] bg-white px-3 py-2"
+                    className="min-h-10 w-full rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-2 focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
                     placeholder={rupees(challenge.total_paise, false)}
                     value={confirmAmount}
                     onChange={(e) => setConfirmAmount(e.target.value)}

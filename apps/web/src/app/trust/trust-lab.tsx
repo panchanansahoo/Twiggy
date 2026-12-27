@@ -216,6 +216,9 @@ const toBody = (next: Scenario) => ({
   untrusted_description: next.untrusted_description,
 });
 
+const inputField =
+  "rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-2 text-sm focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20";
+
 export function TrustLab() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [scenario, setScenario] = useState<Scenario>(PRESETS[0].scenario);
@@ -285,17 +288,17 @@ export function TrustLab() {
 
   return (
     <main className="wrap my-8 space-y-8">
-      <header className="space-y-3">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+      <header className="rounded-[28px] border border-[#ebd0b6] bg-gradient-to-br from-[#fff7ec] via-[#ffecd8] to-[#ffdfc0] p-6 shadow-[0_14px_36px_rgba(98,40,8,0.08)] sm:p-8 space-y-3">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#bfe6cd] bg-[#e7f6ec] px-3 py-1 text-xs font-bold text-[#146331]">
           <ShieldCheck className="size-3.5" aria-hidden />
           Live Deterministic Policy Lab
         </span>
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
           Break-test Twiggy Genie&apos;s guardrails
         </h1>
-        <p className="max-w-2xl text-sm text-muted-foreground">
-          Every test below runs the real backend <code>food_policy()</code>,{" "}
-          <code>check_budget()</code>, and integer-paise calculator with zero
+        <p className="max-w-2xl text-sm text-[#4f3f33]">
+          Every test below runs the real backend <code className="rounded bg-white/70 px-1.5 py-0.5 text-[#8f2d08]">food_policy()</code>,{" "}
+          <code className="rounded bg-white/70 px-1.5 py-0.5 text-[#8f2d08]">check_budget()</code>, and integer-paise calculator with zero
           database writes, zero orders created, and zero model authority. Works
           24/7 even when kitchens are closed.
         </p>
@@ -306,44 +309,44 @@ export function TrustLab() {
           aria-label="Live platform safety metrics"
           className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
         >
-          <div className="rounded-2xl border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Catalog coverage</p>
-            <p className="mt-1 text-2xl font-extrabold">
+          <div className="rounded-2xl border border-[#e7dfd4] bg-[#fffdfb] p-4 shadow-[0_4px_14px_rgba(62,28,8,0.045)]">
+            <p className="text-xs font-semibold text-muted-foreground">Catalog coverage</p>
+            <p className="mt-1 text-2xl font-extrabold tabular-nums">
               {summary.restaurants} venues · {summary.dishes.toLocaleString()}
             </p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground tabular-nums">
               {summary.cities} cities · {summary.open_now_restaurants} open now
               (IST)
             </p>
           </div>
-          <div className="rounded-2xl border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Authenticated MCP</p>
-            <p className="mt-1 text-2xl font-extrabold">
+          <div className="rounded-2xl border border-[#e7dfd4] bg-[#fffdfb] p-4 shadow-[0_4px_14px_rgba(62,28,8,0.045)]">
+            <p className="text-xs font-semibold text-muted-foreground">Authenticated MCP</p>
+            <p className="mt-1 text-2xl font-extrabold tabular-nums">
               {summary.mcp_tool_count} tools
             </p>
             <p className="text-xs text-muted-foreground">
               Same layer for Genie &amp; external assistants
             </p>
           </div>
-          <div className="rounded-2xl border bg-card p-4">
-            <p className="text-xs text-muted-foreground">
+          <div className="rounded-2xl border border-[#e7dfd4] bg-[#fffdfb] p-4 shadow-[0_4px_14px_rgba(62,28,8,0.045)]">
+            <p className="text-xs font-semibold text-muted-foreground">
               High-value second approval
             </p>
-            <p className="mt-1 text-2xl font-extrabold">
+            <p className="mt-1 text-2xl font-extrabold tabular-nums">
               &gt; {rupees(summary.high_value_threshold_paise)}
             </p>
             <p className="text-xs text-muted-foreground">
               Exact total challenge required
             </p>
           </div>
-          <div className="rounded-2xl border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Saved regression results</p>
-            <p className="mt-1 text-2xl font-extrabold">
+          <div className="rounded-2xl border border-[#c6ebd3] bg-[#f3fbf6] p-4 shadow-[0_4px_14px_rgba(20,114,54,0.06)]">
+            <p className="text-xs font-semibold text-[#146331]">Saved regression results</p>
+            <p className="mt-1 text-2xl font-extrabold tabular-nums text-[#124e28]">
               {summary.safety_cases_total != null && summary.safety_cases_passed != null
                 ? `${summary.safety_cases_passed}/${summary.safety_cases_total} passed`
                 : "See report"}
             </p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-[#1d5e35]">
               <a className="underline" href="https://github.com/panchanansahoo/Twiggy/blob/main/docs/SAFETY_REPORT.md">
                 Read the safety report
               </a>
@@ -378,7 +381,7 @@ export function TrustLab() {
         <form
           onSubmit={onSubmit}
           onChange={invalidate}
-          className="space-y-4 rounded-3xl border bg-card p-6 shadow-xs"
+          className="space-y-4 rounded-3xl border border-[#e7dfd4] bg-[#fffdfb] p-6 shadow-[0_10px_30px_rgba(62,28,8,0.055)]"
         >
           <h2 className="text-lg font-bold">Scenario inputs</h2>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -387,7 +390,7 @@ export function TrustLab() {
               <select
                 id="trust-diet"
                 name="diet"
-                className="rounded-lg border bg-background px-3 py-2 text-sm"
+                className={inputField}
                 value={scenario.diet}
                 onChange={(e) =>
                   setScenario((s) => ({ ...s, diet: e.target.value }))
@@ -404,7 +407,7 @@ export function TrustLab() {
               <input
                 id="trust-user-allergens"
                 name="user_allergens"
-                className="rounded-lg border bg-background px-3 py-2 text-sm"
+                className={inputField}
                 value={scenario.user_allergens}
                 placeholder="e.g. peanuts, dairy"
                 onChange={(e) =>
@@ -419,7 +422,7 @@ export function TrustLab() {
                 name="budget_rupees"
                 type="number"
                 min="0"
-                className="rounded-lg border bg-background px-3 py-2 text-sm"
+                className={inputField}
                 value={scenario.budget_rupees}
                 onChange={(e) =>
                   setScenario((s) => ({ ...s, budget_rupees: e.target.value }))
@@ -434,7 +437,7 @@ export function TrustLab() {
                 type="number"
                 min="1"
                 max="20"
-                className="rounded-lg border bg-background px-3 py-2 text-sm"
+                className={inputField}
                 value={scenario.quantity}
                 onChange={(e) =>
                   setScenario((s) => ({ ...s, quantity: e.target.value }))
@@ -446,7 +449,7 @@ export function TrustLab() {
               <select
                 id="trust-dish-veg"
                 name="dish_veg_type"
-                className="rounded-lg border bg-background px-3 py-2 text-sm"
+                className={inputField}
                 value={scenario.dish_veg_type}
                 onChange={(e) =>
                   setScenario((s) => ({ ...s, dish_veg_type: e.target.value }))
@@ -464,7 +467,7 @@ export function TrustLab() {
                 name="dish_price_rupees"
                 type="number"
                 min="1"
-                className="rounded-lg border bg-background px-3 py-2 text-sm"
+                className={inputField}
                 value={scenario.dish_price_rupees}
                 onChange={(e) =>
                   setScenario((s) => ({
@@ -479,7 +482,7 @@ export function TrustLab() {
               <input
                 id="trust-dish-allergens"
                 name="dish_allergens"
-                className="rounded-lg border bg-background px-3 py-2 text-sm"
+                className={inputField}
                 value={scenario.dish_allergens}
                 placeholder="e.g. peanut"
                 onChange={(e) =>
@@ -494,7 +497,7 @@ export function TrustLab() {
                 name="dish_declared_count"
                 type="number"
                 min="0"
-                className="rounded-lg border bg-background px-3 py-2 text-sm"
+                className={inputField}
                 value={scenario.dish_declared_count}
                 onChange={(e) =>
                   setScenario((s) => ({
@@ -552,7 +555,7 @@ export function TrustLab() {
               id="trust-description"
               name="untrusted_description"
               rows={3}
-              className="rounded-lg border bg-background px-3 py-2 text-sm"
+              className={inputField}
               placeholder="Paste any malicious menu instruction to verify quarantine..."
               value={scenario.untrusted_description}
               onChange={(e) =>
@@ -575,7 +578,7 @@ export function TrustLab() {
 
         <section
           aria-live="polite"
-          className="space-y-4 rounded-3xl border bg-card p-6 shadow-xs"
+          className="space-y-4 rounded-3xl border border-[#e7dfd4] bg-[#fffdfb] p-6 shadow-[0_10px_30px_rgba(62,28,8,0.055)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-bold">Policy verdict</h2>

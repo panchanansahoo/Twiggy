@@ -64,9 +64,9 @@ export function Timeline({ order }: { order: Tracking }) {
             <span
               className={`grid size-10 shrink-0 place-items-center rounded-full ${
                 current
-                  ? "bg-primary text-primary-foreground"
+                  ? "bg-gradient-to-b from-[#e0480f] to-[#b83607] text-primary-foreground shadow-[0_0_0_5px_rgba(246,93,33,0.16)]"
                   : event
-                    ? "bg-ring/10 text-ring"
+                    ? "bg-[#e7f6ec] text-[#146331]"
                     : "bg-muted text-muted-foreground"
               }`}
             >
@@ -228,7 +228,21 @@ export function Tracker({ token, id, backLabel, onBack }: Props) {
               : "Loading order…"}
         </h1>
         {order && !finished && (
-          <span className="text-sm font-semibold text-ring">{connection}</span>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+              /live|connected/i.test(connection)
+                ? "border border-[#bfe6cd] bg-[#e7f6ec] text-[#146331]"
+                : "border border-[#f5cf9e] bg-[#fff5e6] text-[#8a2f06]"
+            }`}
+          >
+            <span
+              className={`size-2 rounded-full ${
+                /live|connected/i.test(connection) ? "bg-[#16a34a]" : "bg-[#d97706]"
+              }`}
+              aria-hidden
+            />
+            {connection}
+          </span>
         )}
       </div>
       {error && (
@@ -250,7 +264,7 @@ export function Tracker({ token, id, backLabel, onBack }: Props) {
       )}
       {order && (
         <div className="grid items-start gap-6 md:grid-cols-2">
-          <div className="rounded-3xl border bg-card p-6 shadow-xs sm:p-8">
+          <div className="rounded-3xl border border-[#e7dfd4] bg-[#fffdfb] p-6 shadow-[0_10px_30px_rgba(62,28,8,0.06)] sm:p-8">
             {!finished && order.estimated_delivery_time && (
               <p className="arrival mb-5">
                 <Clock3 size={16} />
@@ -286,7 +300,7 @@ export function Tracker({ token, id, backLabel, onBack }: Props) {
               </div>
             )}
           </div>
-          <div className="space-y-5 rounded-3xl border bg-card p-6 shadow-xs sm:p-8">
+          <div className="space-y-5 rounded-3xl border border-[#e7dfd4] bg-[#fffdfb] p-6 shadow-[0_10px_30px_rgba(62,28,8,0.06)] sm:p-8">
             <div>
               <h2 className="text-xl font-bold tracking-tight">
                 <bdi>{order.restaurant.name}</bdi>
@@ -295,7 +309,7 @@ export function Tracker({ token, id, backLabel, onBack }: Props) {
                 Order ID {order.order_id}
               </p>
             </div>
-            <ul className="space-y-3 border-y py-5 text-sm">
+            <ul className="space-y-3 border-y border-[#eee7dc] py-5 text-sm tabular-nums">
               {order.items.map((item) => (
                 <li key={item.dish_id} className="flex justify-between gap-3">
                   <span>
@@ -304,13 +318,13 @@ export function Tracker({ token, id, backLabel, onBack }: Props) {
                   <span>{rupees(item.line_total_paise)}</span>
                 </li>
               ))}
-              <li className="flex justify-between">
+              <li className="flex justify-between text-muted-foreground">
                 <span>Fees</span>
-                {rupees(order.fees_paise)}
+                <span>{rupees(order.fees_paise)}</span>
               </li>
-              <li className="flex justify-between text-lg font-extrabold">
+              <li className="flex justify-between border-t border-dashed border-[#cfc5b8] pt-3 text-lg font-extrabold">
                 <span>Total</span>
-                {rupees(order.total_paise)}
+                <span className="text-primary">{rupees(order.total_paise)}</span>
               </li>
             </ul>
             {order.delivery_address && (
@@ -323,7 +337,7 @@ export function Tracker({ token, id, backLabel, onBack }: Props) {
             )}
             {order.safety_certificate && (
               <details
-                className="rounded-2xl border bg-muted/40 p-4 text-xs"
+                className="rounded-2xl border border-[#c6ebd3] bg-[#f3fbf6] p-4 text-xs"
                 open
               >
                 <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-bold">

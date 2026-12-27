@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
+  ArrowUpRight,
   Compass,
   Flame,
+  History,
   Leaf,
   Menu,
   MessageCircle,
@@ -14,6 +16,7 @@ import {
   ReceiptText,
   Salad,
   ShoppingBag,
+  Square,
   Star,
   Timer,
   UserRound,
@@ -39,6 +42,15 @@ import { ReplyCard } from "./reply";
 import { useShop } from "../providers";
 import "./genie.css";
 
+const suggestionTones = [
+  "tone-ember",
+  "tone-green",
+  "tone-amber",
+  "tone-green",
+  "tone-ember",
+  "tone-green",
+];
+
 function Intro({
   send,
   summary,
@@ -56,34 +68,32 @@ function Intro({
   return (
     <div className="intro">
       <div className="genie-mark">
-        <Spark size={45} />
+        <Spark size={40} />
       </div>
       <h2>
         What sounds <em>good?</em>
       </h2>
-      <p>Tell me what you’re craving or try a suggestion.</p>
+      <p>Tell me what you’re craving or start from a curated suggestion.</p>
       {summary && (
-        <div className="mb-5 w-full max-w-xl rounded-2xl border border-stone-200 bg-white/90 p-4 text-left text-sm shadow-sm">
-          <div className="flex items-start justify-between gap-3">
+        <div className="continuity-card">
+          <div className="continuity-head">
             <div className="min-w-0">
-              <p className="font-semibold text-stone-900">
+              <p className="continuity-title">
+                <History size={15} aria-hidden />
                 Last chat · {summary.title}
               </p>
-              <p className="mt-1 text-stone-600">{summary.summary_text}</p>
+              <p className="continuity-summary">{summary.summary_text}</p>
             </div>
             <button
               type="button"
-              className="text-xs text-stone-500 underline"
+              className="continuity-dismiss"
               onClick={onDismiss}
             >
               Dismiss
             </button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              onClick={() => send(resumePrompt)}
-            >
+            <Button variant="outline" onClick={() => send(resumePrompt)}>
               Continue searching
             </Button>
           </div>
@@ -92,14 +102,18 @@ function Intro({
       <div className="suggestions">
         {[Flame, Leaf, Timer, NutOff, Star, Salad].map((Icon, i) => (
           <button key={i} onClick={() => send(prompts[i])}>
-            <Icon size={20} />
-            {prompts[i]}
+            <span className={"suggestion-icon " + suggestionTones[i]} aria-hidden>
+              <Icon size={18} />
+            </span>
+            <span className="suggestion-text">{prompts[i]}</span>
+            <ArrowUpRight className="suggestion-arrow" aria-hidden />
           </button>
         ))}
       </div>
     </div>
   );
 }
+
 function Workspace({ user }: { user: Profile }) {
   const shop = useShop();
   const db = useQueryClient();
@@ -385,11 +399,14 @@ function Workspace({ user }: { user: Profile }) {
             aria-label="Chat menu"
             onClick={() => setSidebar(true)}
           >
-            <Menu size={21} />
+            <Menu size={20} />
           </button>
           <h1>
-            <Spark size={24} />
+            <span className="genie-header-badge" aria-hidden>
+              <Spark size={18} />
+            </span>
             Genie
+            <span className="genie-mode-tag">Safety-guarded</span>
           </h1>
           <Location />
           <button
@@ -397,7 +414,7 @@ function Workspace({ user }: { user: Profile }) {
             onClick={() => shop.setDrawer(true)}
             aria-label={"Cart " + count + (count === 1 ? " item" : " items")}
           >
-            <ShoppingBag size={20} />
+            <ShoppingBag size={18} />
             {count || ""}
           </button>
         </header>
@@ -492,7 +509,7 @@ function Workspace({ user }: { user: Profile }) {
                 aria-label="Stop receiving response"
                 onClick={() => request.current?.abort()}
               >
-                ■
+                <Square size={14} fill="currentColor" />
               </button>
             ) : (
               <button
@@ -505,7 +522,7 @@ function Workspace({ user }: { user: Profile }) {
                   voice.uncertain
                 }
               >
-                <ArrowUp size={22} />
+                <ArrowUp size={21} />
               </button>
             )}
           </form>
@@ -517,8 +534,9 @@ function Workspace({ user }: { user: Profile }) {
       </section>
       <aside className="chat-cart">
         <h2>
-          <ShoppingBag size={20} />
+          <ShoppingBag size={19} />
           Your cart
+          {count > 0 && <span className="chat-cart-count">{count}</span>}
         </h2>
         {cart}
       </aside>
@@ -535,6 +553,7 @@ function Workspace({ user }: { user: Profile }) {
     </main>
   );
 }
+
 export default function Genie() {
   const { profile, error } = useShop();
   if (!profile)

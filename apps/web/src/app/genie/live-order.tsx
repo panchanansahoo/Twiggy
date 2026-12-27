@@ -19,13 +19,21 @@ export function LiveOrder({ id }: { id: string }) {
     );
   if (!order) return <p role="status">Loading order…</p>;
   return (
-    <section className="block-card my-3" aria-label="Current delivery">
+    <section
+      className="my-3 rounded-2xl border border-[#e6dfd5] bg-[#faf7f2] p-5"
+      aria-label="Current delivery"
+    >
       <div
-        className="flex flex-wrap justify-between items-center gap-2 mb-4"
+        className="mb-4 flex flex-wrap items-center justify-between gap-2"
         role="status"
       >
         <h3>{labels[order.status]}</h3>
-        {!finished && <span className="fine">{connection}</span>}
+        {!finished && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e7f6ec] px-2.5 py-0.5 text-xs font-bold text-[#146331]">
+            <span className="size-1.5 rounded-full bg-[#16a34a]" aria-hidden />
+            {connection}
+          </span>
+        )}
       </div>
       {!finished && order.estimated_delivery_time && (
         <p className="arrival mb-4">

@@ -23,7 +23,20 @@ async function audit(page: Page) {
 async function screens(page: Page, info: TestInfo, name: string) {
   for (const width of [360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: width < 768 ? 844 : 950 });
-    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() =>
+      Promise.all([
+        document.fonts.ready,
+        ...[...document.images]
+          .filter((img) => !img.complete)
+          .map(
+            (img) =>
+              new Promise((resolve) => {
+                img.addEventListener("load", resolve, { once: true });
+                img.addEventListener("error", resolve, { once: true });
+              }),
+          ),
+      ]),
+    );
     await page.screenshot({
       path: info.outputPath(name + "-" + width + ".png"),
     });

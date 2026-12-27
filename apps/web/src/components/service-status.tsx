@@ -10,7 +10,7 @@ const statuses = {
   online: { label: "Connected", style: "bg-[#e6f7ec] text-[#17633e]", dot: "bg-[#219666]" },
   unavailable: { label: "Unavailable", style: "bg-red-50 text-red-800", dot: "bg-red-600" },
   unknown: { label: "Unknown", style: "bg-amber-50 text-amber-900", dot: "bg-amber-600" },
-  checking: { label: "Checking", style: "bg-muted text-muted-foreground", dot: "bg-slate-500" },
+  checking: { label: "Checking", style: "bg-muted text-muted-foreground", dot: "bg-[#8a7f74]" },
 };
 
 function Service({
@@ -62,14 +62,14 @@ export function ServiceStatus() {
     <>
       <section
         aria-label="System status"
-        className="relative mt-6 overflow-hidden rounded-[1.75rem] bg-[#fff0d9] sm:mt-11"
+        className="relative mt-6 overflow-hidden rounded-[2rem] border border-[#ebd0b6] bg-gradient-to-br from-[#fff7ec] via-[#ffecd7] to-[#ffdcb9] shadow-[0_18px_46px_rgba(98,40,8,0.09),inset_0_1px_0_rgba(255,255,255,0.75)] sm:mt-11"
       >
         <div className="relative z-10 px-6 pt-7 sm:w-[56%] sm:p-9 md:p-12">
           <div className="flex items-center gap-2.5 text-[11px] font-extrabold tracking-[0.16em] uppercase">
             <span className={cn(
               "size-2.5 rounded-full ring-4",
               online ? "bg-[#139863] ring-[#139863]/15" :
-                data ? "bg-[#d95a1c] ring-[#d95a1c]/15" : "bg-stone-500 ring-stone-400/15"
+                data ? "bg-[#d95a1c] ring-[#d95a1c]/15" : "bg-[#8a7f74] ring-[#8a7f74]/15"
             )} />
             System status
           </div>

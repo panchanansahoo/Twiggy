@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiBase } from "@/lib/api";
 import {
@@ -31,7 +31,7 @@ import {
 } from "@/lib/shop";
 import { Button, buttonVariants } from "./ui/button";
 import { useShop } from "@/app/providers";
-import { Notice, Dialog, Skeleton } from "./common";
+import { CopyButton, Notice, Dialog, Skeleton } from "./common";
 import { SignIn } from "./frame";
 import { Spark } from "./brand";
 import { MealMemory } from "./meal-memory";
@@ -81,9 +81,19 @@ export function Access({ signup = false }: { signup?: boolean }) {
           src="/feast.webp"
           alt=""
           fill
-          sizes="(max-width: 767px) 0px, 44vw"
+          sizes="(max-width: 767px) 0px, 46vw"
           className="access-photo-img"
         />
+        <div className="access-scrim">
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-3 py-1 text-[11px] font-bold tracking-[0.08em] text-white uppercase backdrop-blur-sm">
+            <Spark size={12} /> Twiggy Genie
+          </span>
+          <h2>Local kitchens, guarded by your rules.</h2>
+          <p>
+            Save your diet, declared allergens, budgets, and addresses once.
+            Genie validates every meal before checkout.
+          </p>
+        </div>
       </div>
       <div className="access-panel">
         <div className="brand-icon">
@@ -323,6 +333,7 @@ function Preferences({ user, onboard }: { user: Profile; onboard: boolean }) {
 export function Account({ onboard = false }: { onboard?: boolean }) {
   const { profile, pending } = useShop();
   const router = useRouter();
+  const path = usePathname();
   const { changeUser } = useShop();
   const [err, setErr] = useState("");
   if (pending)
@@ -351,16 +362,32 @@ export function Account({ onboard = false }: { onboard?: boolean }) {
         <p className="muted mb-5">
           {profile.email || "Temporary session"} · {profile.city}
         </p>
-        <Link className="row-btn" href="/profile">
+        <Link
+          className="row-btn"
+          href="/profile"
+          aria-current={path === "/profile" || path === "/onboarding" ? "page" : undefined}
+        >
           Preferences <SlidersHorizontal />
         </Link>
-        <Link href="/addresses" className="row-btn">
+        <Link
+          href="/addresses"
+          className="row-btn"
+          aria-current={path === "/addresses" ? "page" : undefined}
+        >
           Delivery addresses <MapPin />
         </Link>
-        <Link href="/orders" className="row-btn">
+        <Link
+          href="/orders"
+          className="row-btn"
+          aria-current={path.startsWith("/orders") ? "page" : undefined}
+        >
           My orders <ReceiptText />
         </Link>
-        <Link href="/mcp-guide" className="row-btn">
+        <Link
+          href="/mcp-guide"
+          className="row-btn"
+          aria-current={path === "/mcp-guide" ? "page" : undefined}
+        >
           Connect with MCP <Cable />
         </Link>
         <button className="row-btn" onClick={logout}>
@@ -448,11 +475,15 @@ export function Addresses() {
       ) : (
         addresses.data?.map((a) => (
           <article className="address" key={a.id}>
-            <h3>{a.address_line}</h3>
-            <p>
-              {a.city}
-              {a.is_default ? " · Default" : ""}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3>{a.address_line}</h3>
+              {a.is_default && (
+                <span className="rounded-full bg-[#e7f6ec] px-2.5 py-0.5 text-[11px] font-bold text-[#146331]">
+                  Default
+                </span>
+              )}
+            </div>
+            <p className="muted text-sm">{a.city}</p>
             <div className="flex gap-3 flex-wrap">
               <Button
                 variant="outline"
@@ -488,17 +519,19 @@ export function Addresses() {
         ))
       )}
       {err && !remove && edit === undefined && <Notice>{err}</Notice>}
-      <Button
-        onClick={() => {
-          setErr("");
-          setEdit(null);
-        }}
-      >
-        <Plus /> Add address
-      </Button>
-      <Link href="/explore" className="text-link mt-4">
-        Explore restaurants <ArrowRight />
-      </Link>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#e7dfd4] pt-5">
+        <Button
+          onClick={() => {
+            setErr("");
+            setEdit(null);
+          }}
+        >
+          <Plus /> Add address
+        </Button>
+        <Link href="/explore" className="text-link">
+          Explore restaurants <ArrowRight size={15} />
+        </Link>
+      </div>
       {edit !== undefined && (
         <Dialog
           title={edit ? "Edit address" : "Add address"}
@@ -551,6 +584,18 @@ export function Addresses() {
 }
 
 export function Guide() {
+  const tokenPayload = JSON.stringify(
+    {
+      city: "Bengaluru",
+      diet: "veg",
+      allergens: ["peanuts"],
+      budget: 500,
+    },
+    null,
+    2,
+  );
+  const mcpUrl = `${apiBase}/mcp`;
+  const inspectorCmd = `npx @modelcontextprotocol/inspector@2.20.0 --server-url ${mcpUrl} --transport http`;
   return (
     <main className="guide block-card">
       <div className="brand-icon">
@@ -566,25 +611,30 @@ export function Guide() {
         Send the JSON profile below with <code>Content-Type: application/json</code>.
         Each request starts a separate guest account with an empty cart.
       </p>
-      <pre aria-label="Token endpoint">POST {apiBase}/api/eval/token</pre>
-      <pre>
-        {JSON.stringify(
-          {
-            city: "Bengaluru",
-            diet: "veg",
-            allergens: ["peanuts"],
-            budget: 500,
-          },
-          null,
-          2,
-        )}
-      </pre>
+      <div className="code-block">
+        <pre aria-label="Token endpoint">POST {apiBase}/api/eval/token</pre>
+        <CopyButton
+          value={`${apiBase}/api/eval/token`}
+          label="Copy URL"
+          className="code-copy"
+        />
+      </div>
+      <div className="code-block">
+        <pre>{tokenPayload}</pre>
+        <CopyButton value={tokenPayload} label="Copy JSON" className="code-copy" />
+      </div>
       <h2>2. Connect your client</h2>
       <p>
         Use this exact endpoint with no trailing slash. You can also run MCP Inspector locally.
       </p>
-      <pre aria-label="MCP endpoint">{apiBase}/mcp</pre>
-      <pre>{`npx @modelcontextprotocol/inspector@2.20.0 --server-url ${apiBase}/mcp --transport http`}</pre>
+      <div className="code-block">
+        <pre aria-label="MCP endpoint">{mcpUrl}</pre>
+        <CopyButton value={mcpUrl} label="Copy URL" className="code-copy" />
+      </div>
+      <div className="code-block">
+        <pre>{inspectorCmd}</pre>
+        <CopyButton value={inspectorCmd} label="Copy cmd" className="code-copy" />
+      </div>
       <p>
         Set the Authorization header to <code>Bearer &lt;token&gt;</code> using
         your private token. Keep credentials out of chats and URLs.

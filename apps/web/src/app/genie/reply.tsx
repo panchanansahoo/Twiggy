@@ -5,7 +5,7 @@ import { Check, ShieldCheck, Plus, Store, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Details } from "../checkout/details";
 import { Spark } from "@/components/brand";
-import { Notice, Food, Diet } from "@/components/common";
+import { Notice, Food, Diet, SpiceMeter } from "@/components/common";
 import { money } from "@/lib/shop";
 import { approval, type Message, type Preview, type Tool } from "@/lib/chat";
 
@@ -33,6 +33,7 @@ const actions: Record<string, string> = {
   track_order: "Tracking your order",
   cancel_order: "Cancelling your order",
 };
+
 function Activity({ tools }: { tools: Tool[] }) {
   return (
     <div className="activity">
@@ -59,6 +60,7 @@ function Activity({ tools }: { tools: Tool[] }) {
     </div>
   );
 }
+
 type Props = {
   entry: Message;
   respond: (text: string) => void;
@@ -66,6 +68,7 @@ type Props = {
   stale: boolean;
   follow?: boolean;
 };
+
 function labels(lang?: string) {
   return (english: string, hindi: string, mixed: string, bengali: string) =>
     lang === "hi"
@@ -76,6 +79,7 @@ function labels(lang?: string) {
           ? bengali
           : english;
 }
+
 function Approval({ entry, active, stale, respond }: Props) {
   const { kind, data } = entry.data!;
   const t = labels(entry.data?.language);
@@ -92,7 +96,7 @@ function Approval({ entry, active, stale, respond }: Props) {
     return () => clearTimeout(timer);
   }, [review.expires_at]);
   return (
-    <div className="decision">
+    <div className={"decision" + (second ? " decision-warn" : "")}>
       <h3>
         <ShieldCheck size={20} />
         {second
@@ -113,21 +117,25 @@ function Approval({ entry, active, stale, respond }: Props) {
             <Notice key={s}>{s.replaceAll("_", " ")}</Notice>
           ))}
           {review.requires_additional_confirmation && (
-            <p>Above ₹2,000 you’ll need a second approval.</p>
+            <p className="text-sm font-semibold text-[#8a2f06]">
+              Above ₹2,000 you’ll need a second approval.
+            </p>
           )}
         </>
       )}
       {active &&
         (expired || stale ? (
           <>
-            <p>This review expired or your cart changed.</p>
+            <p className="text-sm text-[#5e564e]">
+              This review expired or your cart changed.
+            </p>
             <Button onClick={() => respond("Preview my order")}>
               Review again
             </Button>
           </>
         ) : (
           <>
-            <p className="fine">
+            <p className="fine tabular-nums">
               Simulated order · Expires at{" "}
               {new Date(review.expires_at).toLocaleTimeString()}
             </p>
@@ -157,6 +165,7 @@ function Approval({ entry, active, stale, respond }: Props) {
     </div>
   );
 }
+
 export function ReplyCard(props: Props & { pending?: boolean }) {
   const { entry, active, respond, pending } = props;
   const info = entry.data;
@@ -168,7 +177,10 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
   return (
     <div className="response">
       <div className="speaker">
-        <Spark size={18} /> Genie
+        <span className="speaker-badge" aria-hidden>
+          <Spark size={14} />
+        </span>
+        Genie
       </div>
       {!!entry.tools?.length && <Activity tools={entry.tools} />}
       {pending && !entry.message && (
@@ -182,22 +194,27 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
         <Approval {...props} />
       ) : data?.dishes?.length ? (
         <div>
-          <p>
+          <p className="font-medium text-[#2c241e]">
             {swap
-              ? t("Which milder option should I use instead?", "कौन सा कम तीखा विकल्प रखें?", "Kaunsa kam spicy option lun?", "কোন কম ঝাল খাবার নেব?")
-              : info?.kind === "clarification"
               ? t(
-                  "Which option should I add?",
-                  "कौन सा जोड़ें?",
-                  "Kaunsa add karun?",
-                  "কোনটি যোগ করব?",
+                  "Which milder option should I use instead?",
+                  "कौन सा कम तीखा विकल्प रखें?",
+                  "Kaunsa kam spicy option lun?",
+                  "কোন কম ঝাল খাবার নেব?",
                 )
-              : t(
-                  "Here’s what I found for you.",
-                  "ये विकल्प मिले।",
-                  "Yeh options mile.",
-                  "এই খাবারগুলো পেলাম।",
-                )}
+              : info?.kind === "clarification"
+                ? t(
+                    "Which option should I add?",
+                    "कौन सा जोड़ें?",
+                    "Kaunsa add karun?",
+                    "কোনটি যোগ করব?",
+                  )
+                : t(
+                    "Here’s what I found for you.",
+                    "ये विकल्प मिले।",
+                    "Yeh options mile.",
+                    "এই খাবারগুলো পেলাম।",
+                  )}
           </p>
           <ol>
             {data.dishes.map((dish, i) => (
@@ -208,7 +225,7 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
                     className="restaurant-link"
                     href={"/restaurants/" + dish.restaurant_id}
                   >
-                    <Store size={13} />
+                    <Store size={12} />
                     {dish.restaurant}
                   </Link>
                   <strong>
@@ -216,26 +233,28 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
                   </strong>
                   <Diet dish={dish} />
                   {!!dish.reasons?.length && (
-                    <p className="mt-1 flex flex-wrap gap-1">
+                    <p className="dish-reasons">
                       {dish.reasons.slice(0, 2).map((reason) => (
-                        <span
-                          key={reason}
-                          className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900"
-                        >
+                        <span key={reason} className="reason-chip">
                           {reason}
                         </span>
                       ))}
                     </p>
                   )}
-                  <p className="fine">
-                    {t("Spice", "तीखापन", "Mirch", "ঝাল")} {dish.spice_level}/5
-                    {dish.allergens?.length
-                      ? " · Contains " +
-                        dish.allergens
+                  <div className="dish-meta-row">
+                    <SpiceMeter
+                      level={dish.spice_level}
+                      label={t("Spice", "तीखापन", "Mirch", "ঝাল")}
+                    />
+                    {!!dish.allergens?.length && (
+                      <span className="allergen-note has-allergen">
+                        Contains{" "}
+                        {dish.allergens
                           .map((a) => a.replaceAll("_", " "))
-                          .join(", ")
-                      : ""}
-                  </p>
+                          .join(", ")}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="dish-price">
                   {money(dish.price_paise)}
@@ -243,9 +262,14 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
                     <button
                       className="add"
                       aria-label={(swap ? "Swap for " : "Add ") + dish.name}
-                      onClick={() => respond(swap ? dish.dish_id : "Add " + dish.dish_id)}
+                      onClick={() =>
+                        respond(swap ? dish.dish_id : "Add " + dish.dish_id)
+                      }
                     >
-                      {swap ? t("Swap", "बदलें", "Badlo", "বদলান") : t("Add", "जोड़ें", "Add", "যোগ করুন")} {!swap && <Plus size={14} />}
+                      {swap
+                        ? t("Swap", "बदलें", "Badlo", "বদলান")
+                        : t("Add", "जोड़ें", "Add", "যোগ করুন")}{" "}
+                      {!swap && <Plus size={14} />}
                     </button>
                   )}
                 </div>
@@ -254,7 +278,12 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
           </ol>
         </div>
       ) : info?.kind === "profile_save" ? (
-        <div className="decision">
+        <div
+          className={
+            "decision" +
+            (data?.profile_update?.loosens_safety ? " decision-warn" : "")
+          }
+        >
           <h3>
             <ShieldCheck size={20} />
             {data?.profile_update?.loosens_safety
@@ -282,7 +311,7 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
           )}
         </div>
       ) : info?.kind === "forget_all" ? (
-        <div className="decision">
+        <div className="decision decision-warn">
           <h3>
             <TriangleAlert size={20} />
             Erase all saved memories?
@@ -318,7 +347,7 @@ export function ReplyCard(props: Props & { pending?: boolean }) {
         <LiveOrder key={data.order_id} id={data.order_id} />
       )}
       {data?.order_id && (
-        <Link href={"/orders/" + data.order_id} className="text-link">
+        <Link href={"/orders/" + data.order_id} className="text-link mt-2">
           Track order →
         </Link>
       )}

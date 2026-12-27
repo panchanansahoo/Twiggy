@@ -254,7 +254,7 @@ export function MealMemory({ owner }: { owner: string }) {
         </Button>
       </form>
 
-      <div className="mt-5 space-y-2 rounded-2xl bg-stone-50 p-4 text-sm">
+      <div className="mt-5 space-y-2 rounded-2xl border border-[#e7dfd4] bg-[#faf5ed] p-4 text-sm">
         <h3 className="flex items-center gap-2 font-bold">
           <History size={17} /> From delivered orders
         </h3>
@@ -293,37 +293,37 @@ export function MealMemory({ owner }: { owner: string }) {
         )}
       </div>
 
-      <div className="mt-5 space-y-3 rounded-2xl border border-stone-200 bg-white p-4 text-sm">
+      <div className="mt-5 space-y-3 rounded-2xl border border-[#e7dfd4] bg-[#fffdfb] p-4 text-sm shadow-[0_2px_10px_rgba(62,28,8,0.035)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-2 font-bold">
             <Brain size={17} /> Remembered notes
           </h3>
           {noteList && (
-            <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs text-stone-700">
+            <span className="rounded-full border border-[#e8dfd2] bg-[#f5efe6] px-2.5 py-0.5 text-xs font-semibold text-[#4d433b]">
               {noteList.vector_mode === "pinecone"
                 ? "Semantic recall (Pinecone)"
                 : "Lexical recall"}
             </span>
           )}
         </div>
-        <p className="text-stone-600">
+        <p className="text-[#5e564e]">
           Add soft preferences like “Loves dosa” or “Dislikes mushrooms”. Diet,
           allergens, and budget limits must be saved in your Profile above.
         </p>
-        <form className="grid gap-2 sm:grid-cols-4" onSubmit={addNote}>
+        <form className="grid gap-2.5 sm:grid-cols-4" onSubmit={addNote}>
           <input
             name="note"
             maxLength={240}
             required
             placeholder="e.g. Likes South Indian for breakfast"
             aria-label="Preference note"
-            className="rounded-lg border border-stone-300 px-3 py-2 sm:col-span-2"
+            className="min-h-10 rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-2 text-sm sm:col-span-4 focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
           />
           <select
             name="polarity"
             aria-label="Preference type"
             defaultValue="positive"
-            className="rounded-lg border border-stone-300 px-2 py-2"
+            className="min-h-10 rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-2.5 py-2 text-sm focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
           >
             <option value="positive">Like</option>
             <option value="negative">Dislike</option>
@@ -333,7 +333,7 @@ export function MealMemory({ owner }: { owner: string }) {
             name="category"
             aria-label="Category"
             defaultValue="like"
-            className="rounded-lg border border-stone-300 px-2 py-2"
+            className="min-h-10 rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-2.5 py-2 text-sm focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
           >
             <option value="like">Preference</option>
             <option value="dislike">Dislike</option>
@@ -346,7 +346,7 @@ export function MealMemory({ owner }: { owner: string }) {
             name="meal"
             aria-label="Meal window"
             defaultValue=""
-            className="rounded-lg border border-stone-300 px-2 py-2"
+            className="min-h-10 rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-2.5 py-2 text-sm focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
           >
             <option value="">Any meal</option>
             <option value="breakfast">Breakfast</option>
@@ -362,19 +362,21 @@ export function MealMemory({ owner }: { owner: string }) {
         {notesQuery.error ? (
           <Notice>{explain(notesQuery.error)}</Notice>
         ) : !noteList?.memories.length ? (
-          <p className="text-stone-500">
+          <p className="text-[#5e564e]">
             No saved notes yet. Tell Genie “Remember I love dosa”.
           </p>
         ) : (
-          <ul className="divide-y divide-stone-100">
+          <ul className="divide-y divide-[#efe8de]">
             {noteList.memories.map((note) => (
               <li
                 key={note.id}
-                className="flex flex-wrap items-center justify-between gap-2 py-2"
+                className="flex items-start justify-between gap-2 py-2.5"
               >
-                <div className="min-w-0">
-                  <p className="font-medium">{note.display_text}</p>
-                  <p className="text-xs text-stone-500">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-[#1b1612]">
+                    {note.display_text}
+                  </p>
+                  <p className="text-xs text-[#5e564e]">
                     {note.source === "explicit"
                       ? "Explicit"
                       : `Auto-learned · ${Math.round(note.confidence * 100)}%`}
@@ -384,7 +386,7 @@ export function MealMemory({ owner }: { owner: string }) {
                       : ""}
                   </p>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
                     aria-label={
@@ -392,11 +394,11 @@ export function MealMemory({ owner }: { owner: string }) {
                     }
                     onClick={() => void togglePin(note)}
                     disabled={busy}
-                    className="rounded-lg p-2 hover:bg-stone-100"
+                    className="rounded-lg p-2 text-[#4f463f] hover:bg-[#fff2e6] hover:text-[#b43608]"
                   >
                     <Pin
                       size={15}
-                      className={note.pinned ? "fill-stone-800" : ""}
+                      className={note.pinned ? "fill-[#b43608] text-[#b43608]" : ""}
                     />
                   </button>
                   <button
@@ -404,7 +406,7 @@ export function MealMemory({ owner }: { owner: string }) {
                     aria-label={"Delete " + note.display_text}
                     onClick={() => void removeNote(note.id)}
                     disabled={busy}
-                    className="rounded-lg p-2 hover:bg-stone-100"
+                    className="rounded-lg p-2 text-[#4f463f] hover:bg-[#fef2f2] hover:text-[#b91c1c]"
                   >
                     <Trash2 size={15} />
                   </button>
@@ -415,24 +417,26 @@ export function MealMemory({ owner }: { owner: string }) {
         )}
 
         {!!noteList?.summaries.length && (
-          <div className="border-t pt-3">
-            <h4 className="mb-2 font-semibold">Recent chat summaries</h4>
+          <div className="border-t border-[#e7dfd4] pt-3">
+            <h4 className="mb-2 font-semibold text-[#1b1612]">
+              Recent chat summaries
+            </h4>
             <ul className="space-y-2">
               {noteList.summaries.map((s) => (
                 <li
                   key={s.conversation_id}
-                  className="flex items-start justify-between gap-2 rounded-xl bg-stone-50 p-2.5"
+                  className="flex items-start justify-between gap-2 rounded-xl border border-[#ece3d6] bg-[#faf5ed] p-3"
                 >
                   <div className="min-w-0">
-                    <p className="font-medium">{s.title}</p>
-                    <p className="text-xs text-stone-600">{s.summary_text}</p>
+                    <p className="font-semibold text-[#1b1612]">{s.title}</p>
+                    <p className="text-xs text-[#5e564e]">{s.summary_text}</p>
                   </div>
                   <button
                     type="button"
                     aria-label={"Delete summary " + s.title}
                     onClick={() => void removeSummary(s.conversation_id)}
                     disabled={busy}
-                    className="rounded-lg p-2 hover:bg-stone-200"
+                    className="rounded-lg p-2 text-[#4f463f] hover:bg-[#fef2f2] hover:text-[#b91c1c]"
                   >
                     <Trash2 size={14} />
                   </button>

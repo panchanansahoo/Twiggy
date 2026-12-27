@@ -76,38 +76,46 @@ export function Orders() {
         </p>
       )}
       {list.orders.length === 0 && (
-        <div className="space-y-3 rounded-3xl border bg-card p-7">
-          <Bike aria-hidden className="size-8 text-brand" />
+        <div className="space-y-3 rounded-3xl border border-[#e7dfd4] bg-[#fffdfb] p-8 text-center shadow-[0_6px_24px_rgba(62,28,8,0.05)]">
+          <div className="brand-icon mx-auto">
+            <Bike aria-hidden className="size-7" />
+          </div>
           <h2 className="text-xl font-bold">No orders yet</h2>
           <p className="text-sm text-muted-foreground">
             Orders placed with this account will appear here.
           </p>
         </div>
       )}
-      <ul className="divide-y overflow-hidden rounded-3xl bg-card shadow-xs not-empty:border">
+      <ul className="divide-y divide-[#eee7dc] overflow-hidden rounded-3xl bg-[#fffdfb] shadow-[0_8px_28px_rgba(62,28,8,0.06)] not-empty:border not-empty:border-[#e7dfd4]">
         {list.orders.map((order) => (
           <li key={order.order_id}>
             <button
-              className="flex min-h-24 w-full items-center gap-4 p-5 text-left hover:bg-muted focus-visible:-outline-offset-4 sm:p-6"
+              className="flex min-h-24 w-full items-center gap-4 p-5 text-left transition hover:bg-[#fff6ed] focus-visible:-outline-offset-4 sm:p-6"
               onClick={() => setSelected(order.order_id)}
             >
-              <div className="min-w-0 grow space-y-2">
-                <p className="truncate font-bold">
+              <div className="min-w-0 grow space-y-1.5">
+                <p className="truncate text-base font-bold text-[#1b1612]">
                   <bdi>{order.restaurant.name}</bdi>
                 </p>
-                <p className="text-xs font-medium text-muted-foreground">
+                <p className="text-xs font-medium text-muted-foreground tabular-nums">
                   {stamp(order.placed_at)} IST
                 </p>
               </div>
-              <div className="space-y-2 text-right">
-                <p className="text-sm font-bold text-ring">
+              <div className="space-y-1.5 text-right">
+                <p
+                  className={
+                    order.status === "CANCELLED"
+                      ? "inline-flex rounded-full bg-[#f5efe6] px-2.5 py-0.5 text-xs font-bold text-[#5e564e]"
+                      : "inline-flex rounded-full bg-[#e7f6ec] px-2.5 py-0.5 text-xs font-bold text-[#146331]"
+                  }
+                >
                   {labels[order.status]}
                 </p>
-                <p className="text-xs font-semibold">
+                <p className="text-sm font-extrabold text-[#1b1612] tabular-nums">
                   {rupees(order.total_paise)}
                 </p>
               </div>
-              <ArrowRight className="size-4 shrink-0" aria-hidden />
+              <ArrowRight className="size-4 shrink-0 text-[#b43608]" aria-hidden />
             </button>
           </li>
         ))}

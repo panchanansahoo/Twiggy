@@ -12,6 +12,7 @@ import {
   WifiOff,
   Check,
   Users,
+  ShieldCheck,
 } from "lucide-react";
 import { Logo, Spark } from "./brand";
 import { useShop } from "@/app/providers";
@@ -50,9 +51,9 @@ export function Location() {
         onClick={() => show(true)}
         aria-label={"Deliver to " + city + ", change location"}
       >
-        <MapPin size={19} />
+        <MapPin size={16} />
         <span>{city}</span>
-        <ChevronDown size={15} />
+        <ChevronDown size={14} />
       </button>
       {open && (
         <Dialog title="Delivery location" onClose={() => show(false)}>
@@ -80,7 +81,7 @@ export function Location() {
               ))}
               <Link
                 href="/login"
-                className="text-link"
+                className="text-link mt-2"
                 onClick={() => show(false)}
               >
                 Sign in for saved addresses
@@ -106,6 +107,7 @@ export function Location() {
     </>
   );
 }
+
 function StartupNotice() {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
@@ -128,10 +130,10 @@ export function Frame({ children }: { children: ReactNode }) {
   const member = profile && !profile.is_evaluation;
   const count = quantity(cart);
   const links = [
-    { href: "/", label: "Home", icon: <Compass size={21} /> },
-    { href: "/genie", label: "Ask Genie", icon: <Spark size={21} /> },
-    { href: "/groups", label: "Groups", icon: <Users size={20} /> },
-    { href: "/orders", label: "Orders", icon: <ReceiptText size={20} /> },
+    { href: "/", label: "Home", icon: <Compass size={19} /> },
+    { href: "/genie", label: "Ask Genie", icon: <Spark size={18} /> },
+    { href: "/groups", label: "Groups", icon: <Users size={18} /> },
+    { href: "/orders", label: "Orders", icon: <ReceiptText size={18} /> },
   ];
   const nav = links.map((l) => (
     <Link
@@ -149,7 +151,7 @@ export function Frame({ children }: { children: ReactNode }) {
       aria-label={"Cart " + count + (count === 1 ? " item" : " items")}
       onClick={() => setDrawer(true)}
     >
-      <ShoppingBag size={20} />
+      <ShoppingBag size={18} />
       <span>Cart</span> {count > 0 && <b>{count}</b>}
     </button>
   );
@@ -168,7 +170,7 @@ export function Frame({ children }: { children: ReactNode }) {
               aria-label={member ? profile.name + " profile" : "Sign in"}
               href={member ? "/profile" : "/login"}
             >
-              <UserRound size={20} />
+              <UserRound size={17} />
               <span>{member ? profile.name.split(" ")[0] : "Sign in"}</span>
             </Link>
             {bag}
@@ -188,28 +190,44 @@ export function Frame({ children }: { children: ReactNode }) {
       )}
       {children}
       {!chat && (
-        <footer className="wrap footer">
-          <Logo />
-          <p>Simulated orders · Food images are illustrative</p>
-          <Link href="/trust">Safety lab</Link>
-          <Link href="/mcp-guide">MCP guide</Link>
-          <Link href="/status">Service status</Link>
+        <footer className="site-footer">
+          <div className="wrap footer">
+            <div className="footer-brand">
+              <Logo />
+              <p className="footer-note">
+                <ShieldCheck size={14} aria-hidden />
+                Simulated orders · Food images are illustrative
+              </p>
+            </div>
+            <div className="footer-links">
+              <Link href="/explore">Explore</Link>
+              <Link href="/groups">Groups</Link>
+              <Link href="/trust">Safety lab</Link>
+              <Link href="/mcp-guide">MCP guide</Link>
+              <Link href="/status">Service status</Link>
+            </div>
+          </div>
         </footer>
       )}
       <nav className="bottom-nav" aria-label="Mobile">
         {nav}
-        <Link href={member ? "/profile" : "/login"}>
-          <UserRound size={21} />
+        <Link
+          href={member ? "/profile" : "/login"}
+          aria-current={path === "/profile" || path === "/login" ? "page" : undefined}
+        >
+          <UserRound size={20} />
           {member ? "Profile" : "Sign in"}
         </Link>
       </nav>
-      {!!count && !["/cart", "/checkout", "/orders"].includes(path) && (
+      {!!count && !["/cart", "/checkout"].includes(path) && !path.startsWith("/orders") && (
         <button
           className={"float-cart" + (chat ? " in-chat" : "")}
           onClick={() => setDrawer(true)}
         >
           <ShoppingBag size={18} />
-          {count} {count === 1 ? "item" : "items"} · {money(cart!.total_paise)}
+          <span className="tabular-nums">
+            {count} {count === 1 ? "item" : "items"} · {money(cart!.total_paise)}
+          </span>
           <strong>View cart →</strong>
         </button>
       )}
@@ -221,14 +239,18 @@ export function Frame({ children }: { children: ReactNode }) {
     </>
   );
 }
+
 export function SignIn() {
   return (
-    <main className="narrow block-card">
+    <main className="narrow block-card text-center">
+      <div className="brand-icon mx-auto">
+        <UserRound size={26} />
+      </div>
       <h1>Sign in to continue</h1>
       <p className="muted my-4">
         Your saved details and orders are linked to your account.
       </p>
-      <Link className={buttonVariants()} href="/login">
+      <Link className={buttonVariants({ className: "min-h-11 px-6" })} href="/login">
         Sign in
       </Link>
     </main>
