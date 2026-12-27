@@ -11,6 +11,7 @@ On clean revision `1978817` (27 December 2026, ~10:32–10:40 IST), both live (`
 | [Local Ollama Qwen3 4B initial (`1978817` dirty)](20261227T054537293964Z-live/REPORT.md) | 19/40 (47.5%) | 5 | 1.65 | 0 | 3,743 / 2,789 / 10,385 ms | Local (\$0; exposed `tool_calls` + `"gluten free"` cuisine bug) |
 | [Local Ollama Qwen3 4B post-fix (`1978817` dirty)](20261227T054938493033Z-live/REPORT.md) | **34/40 (85%)** | 5 | 1.65 | 0 | 2,531 / 1,960 / 6,377 ms | Local (\$0, 50/50 calls OK, 6,276 in / 871 out) |
 | [Local Ollama Qwen3 4B optimized (`1978817` dirty)](20261227T061910602764Z-live/REPORT.md) | **34/40 (85%)** | 5 | 1.65 | 0 | 2,273 / 1,909 / 4,208 ms | Local (\$0, 40/40 calls OK, 5,041 in / 709 out) |
+| [Offline rules (`900f936`, Pass 9)](20261227T101759078731Z-offline/REPORT.md) | **34/40 (85%)** | 5 | **1.60** | 0 | **870 / 725 / 1,981 ms** | No hosted inference (−30.0% mean, −46.3% p95) |
 | [Offline rules (`1978817`)](20261227T050931418637Z-offline/REPORT.md) | **34/40 (85%)** | 5 | 1.65 | 0 | 1,243 / 894 / 3,691 ms | No hosted inference |
 
 Earlier on 27 December at 10:00 IST the [clean release ccde6d4](https://github.com/panchanansahoo/Twiggy/commit/ccde6d401b826f715cac5ad9f24f498c0f4fc282) ran the same 40 original intents twice. Both runs used isolated local PostgreSQL and real venue hours. Live mode used the hosted model with nine seconds between cases. The public deployment rehearsal is separate.
