@@ -37,7 +37,7 @@ Status is recorded honestly against verified evidence in this workspace. Uncheck
 ## Completed cloud & repo milestones
 
 - [x] **Public GitHub repository verified:** `https://github.com/panchanansahoo/Twiggy` (`private: false`, created `2026-12-26T14:15:47Z`, branch `main`). Confirm timestamp against your assessment unlock time.
-- [x] **Supabase PostgreSQL provisioned, migrated & seeded:** `twiggy-genie` (`lkhmnyfszvdoyxqmoiao`, `ap-south-1` Mumbai, PostgreSQL 17.12, `ACTIVE_HEALTHY`). All migrations `0001`–`0011` applied (`alembic_version='0011'`), RLS enabled across all 31 tables (`get_advisors`: 0 WARN/ERROR), and catalog seeded (`120` restaurants, `3,000` dishes, `6` cities).
+- [x] **Supabase PostgreSQL provisioned, migrated & seeded:** `twiggy-genie-sg` (`hueokkbnulnkwyqqtruw`, `ap-southeast-1` Singapore, PostgreSQL 17.12, `ACTIVE_HEALTHY`; prior Mumbai project `lkhmnyfszvdoyxqmoiao` paused). All migrations `0001`–`0011` applied (`alembic_version='0011'`), RLS enabled across all 31 tables (`get_advisors`: 0 WARN/ERROR), and catalog seeded (`120` restaurants, `3,000` dishes, `6` cities).
 - [x] [Vercel web application](https://twiggy-genie-liart-six.vercel.app) deployed from the public GitHub repository. The [MCP guide](https://twiggy-genie-liart-six.vercel.app/mcp-guide) renders the external API host.
 - [x] [Render API](https://twiggy-genie-api-eqlf.onrender.com/ready) on the Free plan. The initial Groq check on `f95566e` reported 16 typed tools, provider mode, owner isolation and one simulated Mumbai order placed, tracked and cancelled. See [progress](../PROGRESS.md) for later checks.
 

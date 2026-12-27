@@ -84,7 +84,7 @@ Cloud resources:
 - **GitHub:** Public `https://github.com/panchanansahoo/Twiggy` (created `2026-12-26T14:15:47Z`, branch `main`).
 - **Vercel:** Project `twiggy-genie` (`prj_l7rZNDXMJAfxSSAUaEJfQtSJmcpY`, `apps/web`, auto-deploys from `main`).
 - **Render** runs the API and MCP service in Singapore on a free Docker instance. Check [current readiness](https://twiggy-genie-api-eqlf.onrender.com/ready) separately from chat mode.
-- **Supabase:** Project `twiggy-genie` (`lkhmnyfszvdoyxqmoiao`, `ap-south-1` Mumbai, PostgreSQL 17.12, Alembic `0011`, RLS locked on all 31 tables with 0 WARN/ERROR advisors, seeded `120` restaurants / `3,000` dishes / `6` cities).
+- **Supabase:** Project `twiggy-genie-sg` (`hueokkbnulnkwyqqtruw`, `ap-southeast-1` Singapore, PostgreSQL 17.12, Alembic `0011`, RLS locked on all 31 tables with 0 WARN/ERROR advisors, seeded `120` restaurants / `3,000` dishes / `6` cities).
 
 <a id="start-with-docker-compose"></a>
 
