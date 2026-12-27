@@ -18,11 +18,12 @@ test("group orders UI supports creation, invite link, and safe join landing", as
   await page.getByRole("button", { name: "Create link" }).click();
   await expect(page.getByRole("button", { name: /Copy link/i })).toBeVisible();
   const link = await page.locator("p.font-mono").textContent();
-  expect(link).toContain("/groups/join?token=");
+  expect(link).toContain("/groups/join#token=");
 
-  // Verify safe join landing page does not crash or auto-consume on load.
+  // Verify safe join landing page strips the token from the URL and never auto-consumes.
   await page.goto(link!);
   await expect(page.getByRole("heading", { name: /Join group order/i })).toBeVisible();
+  expect(page.url()).not.toContain("token=");
   await expect(page.getByRole("button", { name: /Accept invitation/i })).toBeVisible();
 });
 
@@ -59,7 +60,7 @@ test("two isolated users sync via SSE on join and edit rules works", async ({
     // Host issues invite link
     await hostPage.getByRole("button", { name: "Create link" }).click();
     const link = await hostPage.locator("p.font-mono").textContent();
-    expect(link).toContain("/groups/join?token=");
+    expect(link).toContain("/groups/join#token=");
 
     // Second isolated browser joins via invite link
     await participantPage.goto(link!);

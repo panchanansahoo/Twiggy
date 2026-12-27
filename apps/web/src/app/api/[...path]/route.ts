@@ -2,20 +2,70 @@ import { NextRequest, NextResponse } from "next/server";
 import { apiBase } from "@/lib/api";
 
 const cookie = "twiggy_session";
+const maxBodyBytes = 65_536;
 const routes =
   /^(?:session|guest|trust\/(?:summary|evaluate)|auth\/(?:signup|login|logout)|profile|preferences(?:\/inferred)?|addresses(?:\/[\da-f-]+)?|restaurants(?:\/R\d{3}(?:\/menu)?)?|cart(?:\/items(?:\/[\da-f-]+)?)?|orders(?:\/(?:place|preview|[\da-f-]+(?:\/(?:track|cancel|events))?))?|groups(?:\/(?:join|[\da-f-]+(?:\/(?:restaurant|invites(?:\/[\da-f-]+)?|members\/[\da-f-]+|items(?:\/[\da-f-]+)?|lock|unlock|close|preview|place|events))?))?|chat(?:\/stream)?|conversations(?:\/[\da-f-]+)?)$/;
 type Context = { params: Promise<{ path: string[] }> };
 
+async function readBoundedBody(req: NextRequest): Promise<string | null> {
+  const declared = req.headers.get("content-length");
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > maxBodyBytes)) {
+    return null;
+  }
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBodyBytes) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
+
 async function handle(req: NextRequest, context: Context) {
   const path = (await context.params).path.join("/");
   const origin = req.headers.get("origin");
-  const secure = req.nextUrl.protocol === "https:";
+  const forwardedProto = req.headers
+    .get("x-forwarded-proto")
+    ?.split(",", 1)[0]
+    ?.trim()
+    .toLowerCase();
+  const effectiveProto =
+    req.nextUrl.protocol === "https:"
+      ? "https:"
+      : forwardedProto === "https" || forwardedProto === "http"
+        ? `${forwardedProto}:`
+        : req.nextUrl.protocol;
+  const secure = effectiveProto === "https:";
+  const headers: Record<string, string> = {
+    "Cache-Control": "no-store",
+    "X-Accel-Buffering": "no",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+  };
   const fail = (status: number) =>
-    NextResponse.json({ error: { code: "UNAVAILABLE" } }, { status });
+    NextResponse.json({ error: { code: "UNAVAILABLE" } }, { status, headers });
   if (!routes.test(path)) return fail(404);
   if (
     req.headers.get("x-twiggy") !== "web" ||
-    (origin && origin !== req.nextUrl.protocol + "//" + req.headers.get("host"))
+    (origin && origin !== effectiveProto + "//" + req.headers.get("host"))
   )
     return fail(403);
   const guest = path === "guest";
@@ -23,12 +73,14 @@ async function handle(req: NextRequest, context: Context) {
   const login = guest || path === "auth/signup" || path === "auth/login";
   const session = path === "session";
   const token = req.cookies.get(cookie)?.value;
-  const headers: Record<string, string> = {
-    "Cache-Control": "no-store",
-    "X-Accel-Buffering": "no",
-  };
   if (session && !token) return NextResponse.json(null, { headers });
   if (!token && !login && !publicTrust) return fail(401);
+  let body: string | undefined;
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    const raw = await readBoundedBody(req);
+    if (raw === null) return fail(413);
+    body = raw;
+  }
   const target = guest ? "eval/token" : session ? "profile" : path;
   const key = req.headers.get("idempotency-key");
   const auth: Record<string, string> = { "Content-Type": "application/json" };
@@ -36,7 +88,10 @@ async function handle(req: NextRequest, context: Context) {
   if (key) auth["Idempotency-Key"] = key;
   if (req.headers.get("last-event-id"))
     auth["Last-Event-ID"] = req.headers.get("last-event-id")!;
-  if (target === "chat/stream" || /^groups\/[\da-f-]+\/events$/.test(target)) {
+  if (
+    target === "chat/stream" ||
+    /^(?:groups|orders)\/[\da-f-]+\/events$/.test(target)
+  ) {
     auth.Accept = "text/event-stream";
     headers["Cache-Control"] = "no-store, no-transform";
   }
@@ -53,7 +108,7 @@ async function handle(req: NextRequest, context: Context) {
       redirect: "error",
       cache: "no-store",
       signal: req.signal,
-      body: req.method === "GET" ? undefined : await req.text(),
+      body,
     });
     if (login && upstream.ok) {
       const credentials = await upstream.json();
@@ -90,13 +145,21 @@ async function handle(req: NextRequest, context: Context) {
       });
       return res;
     }
-    headers["Content-Type"] =
-      upstream.headers.get("content-type") || "application/json";
-    const response = new NextResponse(upstream.body, {
-      status: upstream.status,
-      headers,
-    });
-    if (path === "auth/logout" || (upstream.status === 401 && !login && !publicTrust)) {
+    if (upstream.status !== 204) {
+      headers["Content-Type"] =
+        upstream.headers.get("content-type") || "application/json";
+    }
+    const response = new NextResponse(
+      upstream.status === 204 ? null : upstream.body,
+      {
+        status: upstream.status,
+        headers,
+      },
+    );
+    if (
+      (path === "auth/logout" && req.method === "POST" && upstream.ok) ||
+      (upstream.status === 401 && !login && !publicTrust)
+    ) {
       response.cookies.set(cookie, "", {
         path: "/api",
         httpOnly: true,

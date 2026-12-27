@@ -202,7 +202,7 @@ export default function GroupDetailPage({
     setIssue("");
     try {
       const created = await createGroupInvite(id, inviteMinutes * 60);
-      const url = `${window.location.origin}/groups/join?token=${encodeURIComponent(created.token)}`;
+      const url = `${window.location.origin}/groups/join#token=${encodeURIComponent(created.token)}`;
       setInviteLink(url);
       setGroup(await getGroup(id));
     } catch (err) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Users } from "lucide-react";
@@ -14,11 +14,26 @@ function JoinContent() {
   const params = useSearchParams();
   const router = useRouter();
   const { profile, error } = useShop();
-  const token = params.get("token")?.trim() || "";
+  const [token, setToken] = useState("");
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");
 
-  if (!profile) {
+  useEffect(() => {
+    const hashToken = new URLSearchParams(window.location.hash.slice(1))
+      .get("token")
+      ?.trim();
+    const resolved = hashToken || params.get("token")?.trim() || "";
+    if (resolved) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+    queueMicrotask(() => {
+      if (resolved) setToken(resolved);
+      setReady(true);
+    });
+  }, [params]);
+
+  if (!profile || !ready) {
     return (
       <main className="narrow">
         {error ? <Notice>{error}</Notice> : <Skeleton n={1} />}

@@ -288,6 +288,8 @@ export function extractInviteToken(input: string): string {
   const trimmed = input.trim();
   try {
     const url = new URL(trimmed);
+    const hashParam = new URLSearchParams(url.hash.slice(1)).get("token");
+    if (hashParam) return hashParam.trim();
     const param = url.searchParams.get("token");
     if (param) return param.trim();
   } catch {

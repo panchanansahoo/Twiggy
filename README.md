@@ -2,6 +2,8 @@
 
 [Try Genie](https://twiggy-genie-liart-six.vercel.app/genie) · [Connect a client](docs/MCP_SETUP.md) · [Check API readiness](https://twiggy-genie-api-eqlf.onrender.com/ready) · [Evaluation reports](evals/results/README.md) · [Safety Lab](https://twiggy-genie-liart-six.vercel.app/trust) · [Five-minute demo](docs/DEMO_SCRIPT.md)
 
+**Where does AI help?** On [eight targeted follow-ups](evals/rehearsals/README.md), Groq Qwen completed 8/8 and rules completed 3/8. The difference was three conversational ways to select a dish and two ways to ask for a cart recap. Both scored **34/40** on the separate [source evaluation](evals/results/README.md). See the [six misses](docs/INTERVIEW_PREPARATION.md#explain-all-six-misses) and [live safety rehearsal](docs/DEMO_SCRIPT.md#before-sharing-your-screen).
+
 **For evaluators** use the API host directly for both requests. The Vercel link opens the diner interface.
 
 1. Send `POST https://twiggy-genie-api-eqlf.onrender.com/api/eval/token` with JSON `{"city":"Mumbai","diet":"veg","allergens":["peanuts"],"budget":500}`. Each call creates a fresh diner.
@@ -161,7 +163,7 @@ Copy [.env.example](.env.example) (or run `python scripts/setup_env.py` to gener
 
 ## 8. Database setup
 
-Migrations `0001` through `0011` create all normalized tables, indexes, opening-hours functions, append-only order journal triggers, chat checkpoints, meal preferences, collaborative group ordering tables, and single-use account tokens. See [docs/DATABASE.md](docs/DATABASE.md) for the full schema reference.
+Migrations `0001` through `0012` create all normalized tables, indexes, opening-hours functions, append-only order journal triggers (with pinned `search_path`), chat checkpoints, meal preferences, collaborative group ordering tables, and single-use account tokens. See [docs/DATABASE.md](docs/DATABASE.md) for the full schema reference.
 
 ```bash
 cd apps/backend

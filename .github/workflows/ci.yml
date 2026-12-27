@@ -64,6 +64,7 @@ jobs:
         working-directory: apps/web
         run: |
           npm ci
+          npm audit --audit-level=high
           npm run lint
           npm run typecheck
           npm run build

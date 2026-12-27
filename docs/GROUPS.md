@@ -54,7 +54,7 @@ All endpoints live under `/api/groups` and require `Authorization: Bearer <token
 | `POST /api/groups/{id}/place` | Host approves or declines. Totals strictly above ₹2,000 require a second decision with `challenge_id` and exact `approved_total_paise` |
 | `GET /api/groups/{id}/events` | Authenticated SSE stream emitting `event: snapshot` whenever `version` changes and `event: heartbeat` when idle |
 
-The browser invitation page `/groups/join?token=...` never consumes a token on GET or prefetch; the user must explicitly press **Accept invitation & join**.
+The browser invitation page `/groups/join#token=...` carries the join token in the URL fragment (stripped from the address bar after reading) and never consumes a token on GET or prefetch; the user must explicitly press **Accept invitation & join**. Legacy `?token=...` links remain supported on paste/landing.
 
 ## Safety guarantees
 
