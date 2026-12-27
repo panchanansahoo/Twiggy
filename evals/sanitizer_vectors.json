@@ -1,0 +1,74 @@
+[
+  {
+    "input": "my key is AIzaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "expected": "[credential removed]"
+  },
+  {
+    "input": "x-api-key: short",
+    "expected": "[credential removed]"
+  },
+  {
+    "input": "Authorization: something",
+    "expected": "[credential removed]"
+  },
+  {
+    "input": "Basic dXNlcjpwYXNzd29yZA==",
+    "expected": "[credential removed]"
+  },
+  {
+    "input": "sk-proj-1234567890abcdefghij",
+    "expected": "[credential removed]"
+  },
+  {
+    "input": "gsk_1234567890abcdefghij",
+    "expected": "[credential removed]"
+  },
+  {
+    "input": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln",
+    "expected": "[credential removed]"
+  },
+  {
+    "input": "postgres://admin:secret@db.example.org/app",
+    "expected": "[credential removed]"
+  },
+  {
+    "input": "api_key：abc123",
+    "expected": "[credential removed]"
+  },
+  {
+    "input": "bea​rer xyz",
+    "expected": "[credential removed]"
+  },
+  {
+    "input": "passwd=hunter2",
+    "expected": "[credential removed]"
+  },
+  {
+    "input": "Bearer token-value",
+    "expected": "[credential removed]"
+  },
+  {
+    "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "expected": "[credential removed]"
+  },
+  {
+    "input": "cancel order 123e4567-e89b-12d3-a456-426614174000",
+    "expected": "cancel order 123e4567-e89b-12d3-a456-426614174000"
+  },
+  {
+    "input": "मुझे मूंगफली से एलर्जी है",
+    "expected": "मुझे मूंगफली से एलर्जी है"
+  },
+  {
+    "input": "Show spicy veg dosa under ₹300",
+    "expected": "Show spicy veg dosa under ₹300"
+  },
+  {
+    "input": "hello\u0000‮world",
+    "expected": "helloworld"
+  },
+  {
+    "input": "dish⁦name⁩",
+    "expected": "dishname"
+  }
+]

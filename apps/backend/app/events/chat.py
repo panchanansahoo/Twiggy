@@ -11,6 +11,7 @@ from anyio import CancelScope
 
 from app.agent.state import Reply
 from app.agent.tool_executor import Attempt, Executor
+from app.core.observability import logger
 from app.schemas.cart import CartView
 
 Event = Literal[
@@ -123,7 +124,8 @@ class ChatStream:
                 result = await finish()
                 self.saved = True
                 self.committed(result)
-            except Exception:
+            except Exception as exc:
+                logger.error("genie.turn_failed", extra={"error_type": type(exc).__name__})
                 self.emit("error", {"code": "TURN_INTERRUPTED"})
                 self.emit("message_end", {"committed": False})
             finally:

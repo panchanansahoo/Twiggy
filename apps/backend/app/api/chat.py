@@ -17,8 +17,9 @@ from app.agent.graph import Turn, run_turn
 from app.agent.mcp_client import MCPClient
 from app.agent.state import Memory, Metrics, Reply
 from app.agent.tool_executor import Executor
-from app.api.dependencies import Authenticated, Session
+from app.api.dependencies import Authenticated, ReadAuthenticated, ReadSession, Session
 from app.core.config import Settings
+from app.core.observability import logger
 from app.events.chat import ChatStream
 from app.repositories import conversations
 from app.schemas.chat import Chat, History, Summary
@@ -82,7 +83,7 @@ async def _turn(
 
     async def finish() -> Reply:
         try:
-            async with asyncio.timeout(65):
+            async with asyncio.timeout(65), client:
                 reply = await run_turn(m, turn)
         except TimeoutError:
             vault.reset(m)
@@ -126,7 +127,8 @@ async def _turn(
                 for line in result.message.splitlines(keepends=True):
                     queue.put_nowait(json.dumps({"delta": line}))
                 queue.put_nowait(json.dumps({"reply": result.model_dump(mode="json")}))
-            except Exception:
+            except Exception as exc:
+                logger.error("genie.turn_failed", extra={"error_type": type(exc).__name__})
                 queue.put_nowait(json.dumps({"error": "TURN_INTERRUPTED"}))
             finally:
                 queue.put_nowait(None)
@@ -146,13 +148,13 @@ async def _turn(
 
 @router.get("/conversations")
 async def conversations_list(
-    user: Authenticated, db: Session, limit: Limit = 30, offset: Offset = 0
+    user: ReadAuthenticated, db: ReadSession, limit: Limit = 30, offset: Offset = 0
 ) -> list[Summary]:
     return await conversations.recent(db, user.user_id, limit, offset)
 
 
 @router.get("/conversations/{id}")
 async def conversation(
-    id: UUID, user: Authenticated, db: Session, limit: Limit = 100, offset: Offset = 0
+    id: UUID, user: ReadAuthenticated, db: ReadSession, limit: Limit = 100, offset: Offset = 0
 ) -> History:
     return await conversations.history(db, user.user_id, id, limit, offset)

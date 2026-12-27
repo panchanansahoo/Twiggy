@@ -1,8 +1,10 @@
 """Declare typed protocol contracts separately from transport and Commerce policy."""
 
 import json
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from time import perf_counter
 from typing import Any
 
 from fastapi import HTTPException, Request
@@ -21,6 +23,22 @@ from app.schemas.mcp_catalog import MenuResult, SearchResult
 from app.schemas.orders import Preview
 from app.schemas.tracking import Tracking
 from app.services.cart import CartService
+
+
+def _strip_titles(node: Any) -> Any:
+    if isinstance(node, dict):
+        result: dict[str, Any] = {}
+        for key, value in node.items():
+            if key == "title":
+                continue
+            if key in ("properties", "$defs") and isinstance(value, dict):
+                result[key] = {name: _strip_titles(spec) for name, spec in value.items()}
+            else:
+                result[key] = _strip_titles(value)
+        return result
+    if isinstance(node, list):
+        return [_strip_titles(item) for item in node]
+    return node
 
 
 @dataclass(frozen=True)
@@ -50,12 +68,12 @@ def tool[Command: BaseModel, Output: BaseModel](
         return result.model_validate(await handler(service, data))
 
     # All successful results are objects, including the placement union.
-    schema = result.model_json_schema(mode="serialization")
+    schema = _strip_titles(result.model_json_schema(mode="serialization"))
     schema.setdefault("type", "object")
     definition = types.Tool(
         name=handler.__name__,
         description=description,
-        inputSchema=command.model_json_schema(),
+        inputSchema=_strip_titles(command.model_json_schema()),
         outputSchema=schema,
         annotations=types.ToolAnnotations(
             readOnlyHint=read, destructiveHint=destructive, openWorldHint=False
@@ -198,6 +216,9 @@ def response(payload: dict[str, Any], *, failed: bool = False) -> types.CallTool
     )
 
 
+READ_ONLY_TOOLS = frozenset({"search_restaurants", "get_menu", "view_cart", "get_order_history"})
+
+
 def register_tools(server: Server[Any, Request]) -> None:
     registry = {entry.definition.name: entry for entry in specifications()}
 
@@ -205,30 +226,54 @@ def register_tools(server: Server[Any, Request]) -> None:
         return [entry.definition for entry in registry.values()]
 
     async def invoke(name: str, arguments: dict[str, Any]) -> types.CallToolResult:
+        started = perf_counter()
         entry = registry.get(name)
         if not entry:
+            logger.warning(
+                "mcp.tool_completed",
+                extra={
+                    "tool_name": "unknown",
+                    "outcome_code": "UNKNOWN_TOOL",
+                    "duration_ms": round((perf_counter() - started) * 1000, 2),
+                },
+            )
             return response(
                 {"error": {"code": "UNKNOWN_TOOL", "message": "Unknown tool"}}, failed=True
             )
+        outcome = "INTERNAL_ERROR"
         try:
             request = server.request_context.request
             if request is None:
                 raise Denied(Code.NOT_FOUND)
             state = request.app.state
             database: Database = state.database
-            async with database.sessions() as db:
+            maker = database.autocommit_sessions if name in READ_ONLY_TOOLS else database.sessions
+            async with maker() as db:
                 service = CartService(db, request.state.principal, state.settings, state.cart_clock)
                 result = await entry.execute(service, arguments)
+                outcome = "OK"
                 return response(result.model_dump(mode="json"))
         except Denied as denied:
             error = denied
+            outcome = error.code.value
         except HTTPException as exc:
             error = Denied(Code.NOT_FOUND if exc.status_code == 404 else Code.VALIDATION_ERROR)
+            outcome = error.code.value
         except Exception as exc:
             # The low-level SDK otherwise turns exception text into tool content.
             logger.error("mcp.tool_failed", extra={"error_type": type(exc).__name__})
             return response(
                 {"error": {"code": "INTERNAL_ERROR", "message": "Tool failed"}}, failed=True
+            )
+        finally:
+            logger.log(
+                logging.INFO if outcome == "OK" else logging.WARNING,
+                "mcp.tool_completed",
+                extra={
+                    "tool_name": name,
+                    "outcome_code": outcome,
+                    "duration_ms": round((perf_counter() - started) * 1000, 2),
+                },
             )
         return response({"error": error.public()}, failed=True)
 

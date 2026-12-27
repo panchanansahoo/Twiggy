@@ -8,6 +8,7 @@ from app.agent.clarification import Ask, choose
 from app.agent.constraints import conditions, filters
 from app.agent.state import Choice, Memory
 from app.agent.tool_executor import Executor, Failure
+from app.guardrails.diet import strictest
 from app.schemas.cart import CartView
 from app.schemas.mcp_catalog import Dish, Venue
 from app.schemas.preferences import Preferences
@@ -291,7 +292,18 @@ async def checked_cart(m: Memory, tools: Executor) -> CartView:
         raise Failure("BUDGET_EXCEEDED")
     if m.maximum_eta is not None and (cart.eta_minutes is None or cart.eta_minutes > m.maximum_eta):
         raise Failure("ETA_EXCEEDED" if cart.eta_minutes is not None else "LOCATION_REQUIRED")
-    if m.temporary_diet_restrictions or m.temporary_allergen_restrictions:
+    diet_covered = not m.temporary_diet_restrictions or (
+        strictest(cart.effective_diet, m.temporary_diet_restrictions) == cart.effective_diet
+    )
+    temp_allergens = set(m.temporary_allergen_restrictions)
+    allergens_covered = not temp_allergens or (
+        temp_allergens.issubset(cart.excluded_allergens)
+        and all(
+            line.allergens is not None and not temp_allergens.intersection(line.allergens)
+            for line in cart.items
+        )
+    )
+    if not (diet_covered and allergens_covered):
         menu = await tools.menu(cart.restaurant_id, filters(m, review=True))
         eligible = {d.dish_id for d in menu.dishes if d.eligible and d.available}
         if any(line.dish_id not in eligible for line in cart.items):

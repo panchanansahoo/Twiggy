@@ -8,7 +8,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES
 from starlette.routing import Route
 
-from app.agent.provider import ToolModel, configured_provider
+from app.agent.provider import FallbackProvider, ToolModel, configured_provider
 from app.api import cart, chat, discovery, groups, identity, orders, tracking, trust
 from app.api.probes import router
 from app.core.config import Settings
@@ -34,7 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             async with mcp.manager.run(), scheduler(database.sessions, config):
                 yield
         finally:
-            if isinstance(app.state.genie_provider, ToolModel):
+            if isinstance(app.state.genie_provider, (ToolModel, FallbackProvider)):
                 await app.state.genie_provider.aclose()
             await database.close()
 

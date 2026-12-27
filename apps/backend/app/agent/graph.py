@@ -7,6 +7,7 @@ from time import monotonic
 from typing import Any, Protocol, TypedDict
 from uuid import UUID
 
+import httpx
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from langsmith import tracing_context
@@ -24,9 +25,10 @@ from app.agent import (
 )
 from app.agent.clarification import Ask
 from app.agent.confirmation import Approval, Incoming, Vault
-from app.agent.provider import Proposal, Provider
+from app.agent.provider import CircuitOpenError, Proposal, Provider
 from app.agent.state import Choice, Memory, Metrics, Reply
 from app.agent.tool_executor import Executor, Failure
+from app.core.observability import logger
 from app.schemas.orders import Challenge, Declined, Receipt
 
 
@@ -184,7 +186,11 @@ async def understand(s: State, runtime: Runtime[Turn]) -> State:
     t.vault.reset(m)
     if t.incoming.text == "[credential removed]":
         raise Failure("SENSITIVE_INPUT")
-    if t.provider and not planner.is_direct_command(m, t.text):
+    if (
+        t.provider
+        and not planner.is_blocked_instruction(t.text)
+        and not planner.is_direct_command(m, t.text)
+    ):
         started = monotonic()
         t.metrics.mode = t.provider.name
         try:
@@ -197,10 +203,19 @@ async def understand(s: State, runtime: Runtime[Turn]) -> State:
                         bool(m.pending_clarification),
                     ),
                 )
+            t.metrics.mode = prediction.provider or t.provider.name
             t.metrics.input_tokens = prediction.input_tokens
             t.metrics.output_tokens = prediction.output_tokens
             proposal = prediction.proposal
-        except Exception:
+        except Exception as exc:
+            extra: dict[str, object] = {
+                "provider": t.provider.name,
+                "error_type": type(exc).__name__,
+                "circuit_open": isinstance(exc, CircuitOpenError),
+            }
+            if isinstance(exc, httpx.HTTPStatusError):
+                extra["status"] = exc.response.status_code
+            logger.warning("genie.provider_failed", extra=extra)
             m.errors.append("PROVIDER_UNAVAILABLE")
             t.metrics.mode = "rules"
         finally:

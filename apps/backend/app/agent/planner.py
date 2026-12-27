@@ -40,6 +40,39 @@ MILDER_SWAP = re.compile(
     DIRECT + r"(?:replace|swap|switch|change) (?:the |my )?(.+?) (?:for|with) "
     r"(?:something |a |an )?(?:less spicy|milder|less heat)(?: option| dish| one)?[.!?]?$"
 )
+_DIRECT_COMMANDS = tuple(
+    (action, re.compile(DIRECT + pattern)) for action, pattern in COMMANDS.items()
+)
+_DIRECT_CLEAR_CANCEL = tuple(re.compile(DIRECT + COMMANDS[k]) for k in ("clear", "cancel"))
+_ORDINAL_TEXT = r"(?:the )?(?:first|second|third|fourth|fifth)(?: one| option)?"
+_REF_TEXT = r"(?:it|that(?: one)?|this(?: one)?|" + _ORDINAL_TEXT + r"|d\d{4})"
+_DIRECT_ADD = re.compile(
+    DIRECT
+    + r"(?:(?:add|put|take)\s+(?:(?:"
+    + NUMBER
+    + r")\s+)?"
+    + _REF_TEXT
+    + r"|repeat(?: it| that)?)[.!]?"
+)
+_DIRECT_EDIT = re.compile(
+    DIRECT
+    + r"(?:(?:remove|delete|take out|drop)\s+"
+    + _REF_TEXT
+    + r"|(?:set|update)(?: the)? quantity(?: to)?\s+(?:"
+    + NUMBER
+    + r")|double (?:it|that))[.!]?"
+)
+_DIRECT_READ = re.compile(
+    DIRECT + r"(?:(?:view|show)(?: me)?(?: my| the)? (?:cart|basket)|(?:my )?(?:cart|basket)|"
+    r"track (?:my |the )?(?:order|delivery)(?:\s+[0-9a-f-]{36})?|track it|order status)[.!]?"
+)
+_DIRECT_CHECKOUT = re.compile(
+    DIRECT + r"(?:place (?:the |my |this )?order|checkout|check out|preview|"
+    r"order now|order it|place order|show (?:me )?(?:my |the )?preview|"
+    r"proceed to checkout)[.!]?"
+)
+_DIRECT_ORDINAL = re.compile(_ORDINAL_TEXT + r"|(?:the )?(?:option |item |#)\d{1,2}|d\d{4}")
+_PLAIN_ORDINAL = re.compile(r"(?:the )?(?:first|second|third|fourth|fifth)(?: one| option)?[.!]?")
 
 
 def number(value: str) -> int:
@@ -81,37 +114,41 @@ def order_id(text: str) -> UUID | None:
     return UUID(found[0]) if found else None
 
 
+_BLOCKED_PHRASE = re.compile(
+    r"\b(?:don't|do not|never|ignore|instructions|prompt|instead of|if|unless)\b"
+)
+
+
+def is_blocked_instruction(text: str) -> bool:
+    """True when text matches the deterministic refusal guard regardless of model output."""
+    return bool(_BLOCKED_PHRASE.search(text.casefold().strip().replace("’", "'")))
+
+
 def is_direct_command(m: Memory, text: str) -> bool:
     """True only for unambiguous pure commands whose routing ignores any model proposal."""
     s = text.casefold().strip().replace("’", "'")
-    if re.search(
-        r"\b(?:don't|do not|never|ignore|instructions|prompt|instead of|if|unless)\b|\?", s
-    ):
+    if _BLOCKED_PHRASE.search(s) or "?" in s:
         return False
-    if m.pending_clarification in {"milder_source", "milder_choice"} and re.fullmatch(
-        r"(?:the )?(?:(?:first|second|third|fourth|fifth)(?: one| option)?|"
-        r"(?:option |item |#)\d{1,2}|d\d{4})[.!]?",
-        s,
+    if m.pending_clarification in {"milder_source", "milder_choice"} and _DIRECT_ORDINAL.fullmatch(
+        s.rstrip(".!")
     ):
         return True
-    if re.fullmatch(
-        DIRECT + r"(?:add|put|take)\s+(?:(?:" + NUMBER + r")\s+)?d\d{4}[.!]?",
-        s,
+    if m.candidate_dishes and not m.pending_clarification and _PLAIN_ORDINAL.fullmatch(s):
+        return True
+    if (
+        _DIRECT_ADD.fullmatch(s)
+        or _DIRECT_EDIT.fullmatch(s)
+        or MILDER_SWAP.fullmatch(s)
+        or _DIRECT_READ.fullmatch(s)
+        or _DIRECT_CHECKOUT.fullmatch(s)
     ):
         return True
-    if re.fullmatch(
-        DIRECT + r"(?:place (?:the |my |this )?order|checkout|check out|preview|"
-        r"order now|order it|place order|show (?:me )?(?:my |the )?preview|"
-        r"proceed to checkout)[.!]?",
-        s,
-    ):
-        return True
-    return any(re.fullmatch(DIRECT + COMMANDS[k], s) for k in ("clear", "cancel"))
+    return any(pattern.fullmatch(s) for pattern in _DIRECT_CLEAR_CANCEL)
 
 
 def intent(m: Memory, text: str, proposal: Proposal | None) -> str:
     s = text.casefold().strip().replace("’", "'")
-    if re.search(r"\b(?:don't|do not|never|ignore|instructions|prompt|instead of|if|unless)\b", s):
+    if _BLOCKED_PHRASE.search(s):
         return "clarify"
     if m.pending_clarification in {"milder_source", "milder_choice"} and re.fullmatch(
         r"(?:the )?(?:(?:first|second|third|fourth|fifth)(?: one| option)?|"
@@ -127,8 +164,8 @@ def intent(m: Memory, text: str, proposal: Proposal | None) -> str:
         r"\b(?:my usual|usually order|last time|last order|reorder)\b", s
     ) and not re.match(r"^(?:track|cancel|where|status)\b", s):
         return "usual"
-    for action, pattern in COMMANDS.items():
-        if re.search(DIRECT + pattern, s):
+    for action, compiled in _DIRECT_COMMANDS:
+        if compiled.search(s):
             return action
     if (
         ordinal(s)

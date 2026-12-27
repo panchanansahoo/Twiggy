@@ -47,17 +47,17 @@ class AuthenticatedMCP:
         ):
             await error_response(403, "FORBIDDEN", "Forbidden")(scope, receive, send)
             return
+        if request.query_params or len(request.headers.getlist("host")) != 1:
+            await error_response(400, "BAD_REQUEST", "Invalid MCP request")(scope, receive, send)
+            return
         try:
-            async with db.sessions() as session:
+            async with db.autocommit_sessions() as session:
                 principal = await authenticate(request, session)
         except HTTPException:
             response = error_response(
                 401, "UNAUTHORIZED", "Unauthorized", {"WWW-Authenticate": "Bearer"}
             )
             await response(scope, receive, send)
-            return
-        if request.query_params or len(request.headers.getlist("host")) != 1:
-            await error_response(400, "BAD_REQUEST", "Invalid MCP request")(scope, receive, send)
             return
         # Never pass bearer credentials into protocol handlers or future tool contexts.
         scope = dict(

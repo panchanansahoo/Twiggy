@@ -6,7 +6,7 @@ from uuid import UUID
 from app.agent.clarification import Ask
 from app.agent.constraints import conditions
 from app.agent.state import Memory, PendingMeal
-from app.agent.streaming import money
+from app.agent.streaming import clean_display, money
 from app.agent.tool_executor import Executor, Failure
 from app.schemas.preferences import AcceptUsual, Meal, UsualQuery
 
@@ -29,14 +29,15 @@ async def respond(m: Memory, text: str, tools: Executor, prompt: UUID) -> tuple[
         if not history.orders:
             raise Ask("You have no orders yet. What would you like to try?")
         return "history", "Recent orders at their original prices\n" + "\n".join(
-            f"{order.restaurant.name} · {order.status.value} · {money(order.total_paise)}"
+            f"{clean_display(order.restaurant.name)} · {order.status.value} · "
+            f"{money(order.total_paise)}"
             for order in history.orders
         )
     if m.detected_intent == "preferences":
         p = await tools.preferences(period)
         parts = []
         if p.preferred_cuisine:
-            parts.append(f"Preferred cuisine · {p.preferred_cuisine}")
+            parts.append(f"Preferred cuisine · {clean_display(p.preferred_cuisine)}")
         if p.preferred_spice_level is not None:
             parts.append(f"Preferred spice level · {p.preferred_spice_level}/5")
         if p.spending_range:
@@ -53,7 +54,7 @@ async def respond(m: Memory, text: str, tools: Executor, prompt: UUID) -> tuple[
                 ),
                 p.preferred_restaurant,
             )
-            parts.append(f"Favorite restaurant · {name}")
+            parts.append(f"Favorite restaurant · {clean_display(name)}")
         if not parts:
             raise Ask("I have no preferences for this yet. Which cuisine would you like?")
         return "preferences", "\n".join(parts)
@@ -98,9 +99,10 @@ async def respond(m: Memory, text: str, tools: Executor, prompt: UUID) -> tuple[
     label = "Your last meal" if query.latest else "Your usual"
     if period:
         label += " for " + period
-    lines = [f"{label} from {result.restaurant}"]
+    lines = [f"{label} from {clean_display(result.restaurant or '')}"]
     lines.extend(
-        f"{item.quantity} × {item.name} · {money(item.line_total_paise)}" for item in result.items
+        f"{item.quantity} × {clean_display(item.name)} · {money(item.line_total_paise)}"
+        for item in result.items
     )
     lines.append(
         f"Fees {money(result.fees_paise or 0)} · Total today {money(result.total_paise)} · "

@@ -26,6 +26,7 @@ import { Notice, Dialog, Skeleton } from "@/components/common";
 import { Location } from "@/components/frame";
 import { api, explain, prompts, quantity, type Profile } from "@/lib/shop";
 import { approval, chat, history, type Thread, type Message } from "@/lib/chat";
+import { sanitizeMessage } from "@/lib/sanitize";
 import { useVoice } from "./voice";
 import { ReplyCard } from "./reply";
 import { useShop } from "../providers";
@@ -115,12 +116,7 @@ function Workspace({ user }: { user: Profile }) {
     const speech = fromDraft && voice.spoken;
     // Keep pasted credentials out of the optimistic bubble, title and request.
     // The HTTP host independently enforces the same rule before model access.
-    const message =
-      /\bbearer\s+|[\w-]{40,}|(?:password|api[_ ]?key|secret|token)\s*[:=]/i.test(
-        raw,
-      )
-        ? "[credential removed]"
-        : raw.trim();
+    const message = sanitizeMessage(raw);
     if (!message || lock.current || shop.offline) return;
     voice.reset();
     lock.current = true;

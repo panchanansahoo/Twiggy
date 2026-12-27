@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     travel_road_factor: float = Field(default=1.0, ge=1.0, le=3.0)
     travel_buffer_minutes: int = Field(default=0, ge=0, le=60)
     genie_provider: Literal["groq", "gemini", "openrouter", "ollama"] = "groq"
+    genie_fallback_providers: tuple[Literal["groq", "gemini", "openrouter", "ollama"], ...] = ()
     genie_model: str = Field(default="", max_length=100, pattern=r"^[a-zA-Z0-9._:/-]*$")
     groq_api_key: SecretStr = SecretStr("")
     gemini_api_key: SecretStr = SecretStr("")

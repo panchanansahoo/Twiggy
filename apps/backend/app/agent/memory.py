@@ -3,6 +3,7 @@
 import base64
 import hmac
 import re
+import unicodedata
 from uuid import UUID
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -11,12 +12,27 @@ from pydantic import ValidationError
 from app.agent.confirmation import Approval, Vault
 from app.agent.state import Memory
 
+_ZERO_WIDTH = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
+_CONTROLS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+_SECRET = re.compile(
+    r"(?i)\bbearer\s+"
+    r"|\bbasic\s+[a-z0-9+/=]{16,}"
+    r"|(?:password|passwd|pwd|api[-_ ]?key|secret|token|authorization|cookie)\s*[:=]"
+    r"|(?-i:AIza)[0-9A-Za-z_-]{35}"
+    r"|\bsk-(?:or-|proj-|ant-)?[0-9A-Za-z_-]{20,}"
+    r"|\bgsk_[0-9A-Za-z_-]{20,}"
+    r"|\b(?-i:eyJ)[0-9A-Za-z_-]+\.[0-9A-Za-z_-]+\.[0-9A-Za-z_-]+"
+    r"|postgres(?:ql)?://\S+:\S+@"
+    r"|[\w-]{40,}"
+)
+
 
 def sanitize(text: str) -> str:
     # A pasted credential is never sent to a provider or stored in message history.
-    if re.search(r"(?i)\bbearer\s+|[\w-]{40,}|(?:password|api[_ ]?key|secret|token)\s*[:=]", text):
+    normalized = _ZERO_WIDTH.sub("", unicodedata.normalize("NFKC", text))
+    if _SECRET.search(normalized):
         return "[credential removed]"
-    return text
+    return _CONTROLS.sub("", text)
 
 
 def cipher(secret: bytes, owner: UUID, conversation: UUID) -> Fernet:

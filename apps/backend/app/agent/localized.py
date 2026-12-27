@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from app.agent.streaming import money
+from app.agent.streaming import clean_display, money
 
 _QUESTIONS = {
     "No match on open menus here. Should I look for other dishes within your limits?": (
@@ -86,7 +86,8 @@ def render(language: str, kind: str, message: str, data: dict[str, Any]) -> str:
         return _QUESTIONS[message][index]
     if data.get("dishes"):
         dishes = [
-            f"{n}. {d['name']} · {d['restaurant']} · {money(d['price_paise'])} · "
+            f"{n}. {clean_display(str(d['name']))} · {clean_display(str(d['restaurant']))} · "
+            f"{money(d['price_paise'])} · "
             + label("तीखापन", "Mirch", "ঝাল")
             + f" {d['spice_level']}/5 · {d['eta_minutes']} "
             + label("मिनट", "min", "মিনিট")
@@ -105,10 +106,11 @@ def render(language: str, kind: str, message: str, data: dict[str, Any]) -> str:
     if kind in {"cart", "preview"}:
         if not data["items"]:
             return label("कार्ट खाली है।", "Cart khaali hai.", "কার্ট খালি।")
-        lines = [data["restaurant"]["name"]]
+        lines = [clean_display(str(data["restaurant"]["name"]))]
         for item in data["items"]:
             lines.append(
-                f"{item['quantity']} × {item['name']} × {money(item['unit_price_paise'])} = "
+                f"{item['quantity']} × {clean_display(str(item['name']))} × "
+                f"{money(item['unit_price_paise'])} = "
                 f"{money(item['line_total_paise'])}"
             )
         lines.extend(
@@ -125,10 +127,13 @@ def render(language: str, kind: str, message: str, data: dict[str, Any]) -> str:
         )
         if data.get("eta_minutes") is not None:
             lines.append(f"{data['eta_minutes']} " + label("मिनट", "minute", "মিনিট"))
-        lines.extend(data.get("warnings", []))
+        lines.extend(clean_display(str(w)) for w in data.get("warnings", []))
         if kind == "preview":
             address = data["delivery_address"]
-            lines.append(f"{address['address_line']}, {address['city']}")
+            lines.append(
+                f"{clean_display(str(address['address_line']))}, "
+                f"{clean_display(str(address['city']))}"
+            )
             lines.append(label("समय सीमा", "Valid till", "মেয়াদ") + " " + data["expires_at"])
             lines.append(
                 label(

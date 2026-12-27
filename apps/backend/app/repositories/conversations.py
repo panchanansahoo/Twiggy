@@ -45,13 +45,27 @@ async def reserve(db: AsyncSession, owner: UUID, cid: UUID | None, claim: UUID) 
 async def save(
     db: AsyncSession, m: Memory, reply: Reply, text: str, blob: bytes | None, calls: list[Attempt]
 ) -> None:
-    row = await owned(db, m.authenticated_user, m.conversation_id, lock=True)
+    last_seq = (
+        select(func.coalesce(func.max(Message.sequence), 0))
+        .where(Message.conversation_id == Conversation.id)
+        .scalar_subquery()
+    )
+    result = (
+        await db.execute(
+            select(Conversation, last_seq)
+            .where(
+                Conversation.user_id == m.authenticated_user,
+                Conversation.id == m.conversation_id,
+            )
+            .with_for_update(of=Conversation)
+            .execution_options(populate_existing=True)
+        )
+    ).one_or_none()
+    if result is None:
+        raise HTTPException(404)
+    row, seq = result
     if row.claim != reply.message_id:
         raise HTTPException(409)
-    previous = await db.scalar(
-        select(func.max(Message.sequence)).where(Message.conversation_id == row.id)
-    )
-    seq = previous or 0
     db.add_all(
         [
             Message(conversation_id=row.id, sequence=seq + 1, role="user", content=text),
@@ -90,21 +104,38 @@ def summarize(c: Conversation) -> Summary:
 
 
 async def recent(db: AsyncSession, owner: UUID, limit: int, offset: int) -> list[Summary]:
-    rows = await db.scalars(
-        select(Conversation)
+    rows = await db.execute(
+        select(Conversation.id, Conversation.created_at, Conversation.updated_at)
         .where(Conversation.user_id == owner)
         .order_by(Conversation.updated_at.desc(), Conversation.id)
         .limit(limit)
         .offset(offset)
     )
-    return [summarize(c) for c in rows]
+    return [
+        Summary(conversation_id=cid, created_at=created, updated_at=updated)
+        for cid, created, updated in rows
+    ]
 
 
 async def history(db: AsyncSession, owner: UUID, cid: UUID, limit: int, offset: int) -> History:
-    row = await owned(db, owner, cid)
+    meta = (
+        await db.execute(
+            select(
+                Conversation.id,
+                Conversation.created_at,
+                Conversation.updated_at,
+                Conversation.claim,
+                Conversation.sealed_approval.is_not(None),
+                Conversation.checkpoint["pending_confirmation"].astext,
+            ).where(Conversation.user_id == owner, Conversation.id == cid)
+        )
+    ).one_or_none()
+    if meta is None:
+        raise HTTPException(404)
+    conv_id, created_at, updated_at, claim, has_approval, pending_id = meta
     entries = await db.scalars(
         select(Message)
-        .where(Message.conversation_id == row.id)
+        .where(Message.conversation_id == conv_id)
         .order_by(Message.sequence.desc())
         .limit(limit)
         .offset(offset)
@@ -120,14 +151,14 @@ async def history(db: AsyncSession, owner: UUID, cid: UUID, limit: int, offset: 
         )
         for e in entries
     ]
-    pending = None
-    if row.sealed_approval and not row.claim and row.checkpoint:
-        pending = row.checkpoint.get("pending_confirmation")
+    pending = pending_id if has_approval and claim is None else None
     return History(
-        **summarize(row).model_dump(),
+        conversation_id=conv_id,
+        created_at=created_at,
+        updated_at=updated_at,
         messages=messages[::-1],
         pending_confirmation=pending,
-        in_progress=row.claim is not None,
+        in_progress=claim is not None,
     )
 
 

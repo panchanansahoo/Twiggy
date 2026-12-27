@@ -80,6 +80,8 @@ async def test_sdk_end_to_end(url: str, log_stream: StringIO) -> None:
             assert tool.description and tool.inputSchema["additionalProperties"] is False
             assert "user_id" not in tool.inputSchema["properties"]
             assert tool.outputSchema and tool.outputSchema["type"] == "object"
+            assert "title" not in json.dumps(tool.inputSchema)
+            assert "title" not in json.dumps(tool.outputSchema)
         assert "confirmation_id" in tools["place_order"].inputSchema["required"]
         assert tools["preview_order"].meta == {"ui": {"visibility": ["app"]}}
         assert tools["place_order"].meta == {"ui": {"visibility": ["app"]}}
@@ -125,8 +127,12 @@ async def test_sdk_end_to_end(url: str, log_stream: StringIO) -> None:
         assert [e["status"] for e in cancelled["history"]] == ["PLACED", "CANCELLED"]
         assert await call(client, "cancel_order", order_id=oid) == cancelled
         assert not (await call(client, "view_cart"))["items"]
-        assert token not in log_stream.getvalue()
-        assert args["confirmation_id"] not in log_stream.getvalue()
+        logs = log_stream.getvalue()
+        assert token not in logs
+        assert args["confirmation_id"] not in logs
+        assert '"event":"mcp.tool_completed"' in logs
+        assert '"tool_name":"search_restaurants"' in logs
+        assert '"outcome_code":"OK"' in logs
 
 
 async def test_strict_filters_and_offsets(url: str) -> None:
@@ -347,6 +353,38 @@ async def test_unauthorized_sdk_and_http_boundary(url: str) -> None:
         assert wrong_host.status_code == 421
         duplicate = await http.post(url + "/mcp", headers=[("Authorization", valid)] * 2)
         assert duplicate.status_code == 401
+        assert (await http.post(url + "/mcp?user_id=ignored")).status_code == 400
         assert (await http.post(url + "/mcp?user_id=ignored", headers=auth)).status_code == 400
         assert (await http.post(url + "/api/auth/logout", headers=auth)).status_code == 204
         assert (await http.post(url + "/mcp", headers=auth)).status_code == 401
+
+
+async def test_turn_scoped_mcp_client_reuses_and_recovers(url: str) -> None:
+    from urllib.parse import urlsplit
+
+    from pydantic import SecretStr
+
+    from app.agent.mcp_client import MCPClient
+
+    port = urlsplit(url).port
+    assert port is not None
+    bearer = await issue(url)
+    client = MCPClient(port, SecretStr(bearer), 5)
+    # Standalone one-shot call outside async with remains supported.
+    standalone = await client.invoke("view_cart", {})
+    assert not standalone.isError and client._session is None
+
+    async with client:
+        first = await client.invoke("view_cart", {})
+        assert not first.isError and client._session is not None
+        worker_one = client._session[1]
+        second = await client.invoke("search_restaurants", {"limit": 1})
+        assert not second.isError and client._session is not None
+        assert client._session[1] is worker_one
+        # Simulate a broken session; the next call must recover with a fresh worker.
+        worker_one.cancel()
+        await asyncio.gather(worker_one, return_exceptions=True)
+        recovered = await client.invoke("view_cart", {})
+        assert not recovered.isError and client._session is not None
+        assert client._session[1] is not worker_one
+    assert client._session is None
