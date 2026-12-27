@@ -225,6 +225,7 @@ stateDiagram-v2
 | 080–083 | v1.0.0 | Multi-stage `Dockerfile.prod`, managed `POSTGRES_URL` + pooling + TLS, standalone `app.workers`, sanitized HTTPS error hook |
 | 084–085 | Submission rehearsal | Milder replacement through MCP and direct connections to the public API |
 | 086–087 | v1.0.0 (`0010`–`0011`) | Group checkout idempotency ledger (`group_checkout_requests`), single-use SHA-256 `account_tokens`, periodic eval TTL cleanup, optional ETA road factor |
+| 088 | Contest rehearsal | Separate paired language tests, live inference checks and observed order state from the 40 source cases |
 
 ### 084. Resolve a milder replacement in two steps
 
@@ -241,3 +242,7 @@ Personal certificates require a personal checkout snapshot with recorded dietary
 ### 087. Bound inference retries and require consent for alternatives
 
 Only connection establishment failures permit a single additional inference attempt. The same deadline bounds both attempts. A mixed search rejection cannot establish that closing hours explain the whole result. Offer a new search and require explicit permission before broadening the dish or cuisine. Old approvals never carry over. The separate catalog feasibility check cannot feed the graph or alter grading.
+
+### 088. Keep the language comparison independent
+
+The [rehearsal](evals/rehearsal.py) runs the same prompts against rules and one configured model, each on isolated PostgreSQL. Only diner messages reach the agent. The observer checks MCP calls, persisted lines and order counts without providing answers. Results live outside the official archive so failed-only reruns and the 40-case denominator stay unchanged. The [deployment check](scripts/verify_deployment.py) uses separate synthetic hosts for chat and checkout. It verifies inference on one request and checks the two-stage protocol independently of the model.

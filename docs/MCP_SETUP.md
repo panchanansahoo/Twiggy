@@ -14,6 +14,10 @@ From the repository root run the [official SDK check](../scripts/verify_deployme
 uv run --project apps/backend --locked python scripts/verify_deployment.py https://twiggy-genie-api-eqlf.onrender.com --city Mumbai
 ```
 
+For the [live walkthrough](DEMO_SCRIPT.md), `--require-provider` makes one chat request and rejects a fallback to rules, missing model usage or reported errors. `--lab` compares the same peanut conflict with and without a hostile description and checks the ₹2,000 and ₹2,001 boundaries at the deployment's zero delivery fee. The startup loop retries only `GET /ready` for up to 110 seconds.
+
+Use `--high-value` only with `--simulate-checkout`. The synthetic host has a ₹3,000 cap, issues two distinct decisions and queries order history before approval, between approvals and after cancellation. Both checkout modes operate on simulated orders. Keep tokens and challenges out of model input and recordings.
+
 ## Local development
 
 Use **Streamable HTTP** at `http://127.0.0.1:8000/mcp` with one `Authorization: Bearer <token>` header on every request. There is no trailing slash, query string, API key or separate MCP process. The same token owns the same cart and orders over REST and MCP.

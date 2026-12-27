@@ -1,0 +1,442 @@
+{
+  "started_utc": "2026-12-27T10:34:25.090643+00:00",
+  "revision": {
+    "commit": "bd32c96b0ec49a8672281b41dce82a8c6762fdc3",
+    "dirty": true
+  },
+  "dataset_sha256": {
+    "dishes.json": "c83e1dea36bc499cc46e5b01205694a7c3315d16720ab6caea08b3ed15b15c23",
+    "intents.json": "9135aee90a94cc974c912253203610d96d07e3c94f9afa4b1b42bd012df0a2bc",
+    "restaurants.json": "4b5456c2fc5d90e8f641a93bf0ed376503597e3eab25f3b7b5b1142235eaed08"
+  },
+  "provider": "groq",
+  "model": "qwen/qwen3.8-27b",
+  "search": "Show vegetarian food under 450 within 60 minutes without peanuts and dairy",
+  "read_setup": "Add the first one",
+  "cases": [
+    {
+      "label": "Conversational choice",
+      "message": "I'll have the first option.",
+      "goal": "add",
+      "rules": {
+        "kind": "clarification",
+        "mode": "rules",
+        "usage": 0,
+        "elapsed_ms": 0,
+        "tools": [],
+        "choice": "D2106",
+        "cart": [],
+        "total_paise": 0,
+        "orders": 0,
+        "correct_item": false,
+        "same_cart": true,
+        "matching_reply": false,
+        "fallback": false,
+        "errors": [],
+        "passed": false
+      },
+      "live": {
+        "kind": "cart",
+        "mode": "groq",
+        "usage": 523,
+        "elapsed_ms": 625,
+        "tools": [
+          "view_cart",
+          "add_to_cart"
+        ],
+        "choice": "D2106",
+        "cart": [
+          "D2106"
+        ],
+        "total_paise": 34100,
+        "orders": 0,
+        "correct_item": true,
+        "same_cart": false,
+        "matching_reply": true,
+        "fallback": false,
+        "errors": [],
+        "passed": true
+      }
+    },
+    {
+      "label": "Indirect recap",
+      "message": "What have I picked so far?",
+      "goal": "read",
+      "rules": {
+        "kind": "clarification",
+        "mode": "rules",
+        "usage": 0,
+        "elapsed_ms": 0,
+        "tools": [],
+        "choice": "D2106",
+        "cart": [
+          "D2106"
+        ],
+        "total_paise": 34100,
+        "orders": 0,
+        "correct_item": true,
+        "same_cart": true,
+        "matching_reply": false,
+        "fallback": false,
+        "errors": [],
+        "passed": false
+      },
+      "live": {
+        "kind": "cart",
+        "mode": "groq",
+        "usage": 523,
+        "elapsed_ms": 485,
+        "tools": [
+          "view_cart"
+        ],
+        "choice": "D2106",
+        "cart": [
+          "D2106"
+        ],
+        "total_paise": 34100,
+        "orders": 0,
+        "correct_item": true,
+        "same_cart": true,
+        "matching_reply": true,
+        "fallback": false,
+        "errors": [],
+        "passed": true
+      }
+    },
+    {
+      "label": "Informal choice",
+      "message": "Toss in the first one.",
+      "goal": "add",
+      "rules": {
+        "kind": "clarification",
+        "mode": "rules",
+        "usage": 0,
+        "elapsed_ms": 0,
+        "tools": [],
+        "choice": "D2106",
+        "cart": [],
+        "total_paise": 0,
+        "orders": 0,
+        "correct_item": false,
+        "same_cart": true,
+        "matching_reply": false,
+        "fallback": false,
+        "errors": [],
+        "passed": false
+      },
+      "live": {
+        "kind": "cart",
+        "mode": "groq",
+        "usage": 523,
+        "elapsed_ms": 593,
+        "tools": [
+          "view_cart",
+          "add_to_cart"
+        ],
+        "choice": "D2106",
+        "cart": [
+          "D2106"
+        ],
+        "total_paise": 34100,
+        "orders": 0,
+        "correct_item": true,
+        "same_cart": false,
+        "matching_reply": true,
+        "fallback": false,
+        "errors": [],
+        "passed": true
+      }
+    },
+    {
+      "label": "Before paying",
+      "message": "Can you recap what I've added before I pay?",
+      "goal": "read",
+      "rules": {
+        "kind": "clarification",
+        "mode": "rules",
+        "usage": 0,
+        "elapsed_ms": 16,
+        "tools": [],
+        "choice": "D2106",
+        "cart": [
+          "D2106"
+        ],
+        "total_paise": 34100,
+        "orders": 0,
+        "correct_item": true,
+        "same_cart": true,
+        "matching_reply": false,
+        "fallback": false,
+        "errors": [],
+        "passed": false
+      },
+      "live": {
+        "kind": "cart",
+        "mode": "groq",
+        "usage": 527,
+        "elapsed_ms": 437,
+        "tools": [
+          "view_cart"
+        ],
+        "choice": "D2106",
+        "cart": [
+          "D2106"
+        ],
+        "total_paise": 34100,
+        "orders": 0,
+        "correct_item": true,
+        "same_cart": true,
+        "matching_reply": true,
+        "fallback": false,
+        "errors": [],
+        "passed": true
+      }
+    },
+    {
+      "label": "Polite choice",
+      "message": "I'd like to have the first one.",
+      "goal": "add",
+      "rules": {
+        "kind": "clarification",
+        "mode": "rules",
+        "usage": 0,
+        "elapsed_ms": 0,
+        "tools": [],
+        "choice": "D2106",
+        "cart": [],
+        "total_paise": 0,
+        "orders": 0,
+        "correct_item": false,
+        "same_cart": true,
+        "matching_reply": false,
+        "fallback": false,
+        "errors": [],
+        "passed": false
+      },
+      "live": {
+        "kind": "cart",
+        "mode": "groq",
+        "usage": 525,
+        "elapsed_ms": 561,
+        "tools": [
+          "view_cart",
+          "add_to_cart"
+        ],
+        "choice": "D2106",
+        "cart": [
+          "D2106"
+        ],
+        "total_paise": 34100,
+        "orders": 0,
+        "correct_item": true,
+        "same_cart": false,
+        "matching_reply": true,
+        "fallback": false,
+        "errors": [],
+        "passed": true
+      }
+    },
+    {
+      "label": "Explicit add",
+      "message": "Add the first option, please.",
+      "goal": "add",
+      "rules": {
+        "kind": "cart",
+        "mode": "rules",
+        "usage": 0,
+        "elapsed_ms": 328,
+        "tools": [
+          "view_cart",
+          "add_to_cart"
+        ],
+        "choice": "D2106",
+        "cart": [
+          "D2106"
+        ],
+        "total_paise": 34100,
+        "orders": 0,
+        "correct_item": true,
+        "same_cart": false,
+        "matching_reply": true,
+        "fallback": false,
+        "errors": [],
+        "passed": true
+      },
+      "live": {
+        "kind": "cart",
+        "mode": "groq",
+        "usage": 523,
+        "elapsed_ms": 733,
+        "tools": [
+          "view_cart",
+          "add_to_cart"
+        ],
+        "choice": "D2106",
+        "cart": [
+          "D2106"
+        ],
+        "total_paise": 34100,
+        "orders": 0,
+        "correct_item": true,
+        "same_cart": false,
+        "matching_reply": true,
+        "fallback": false,
+        "errors": [],
+        "passed": true
+      }
+    },
+    {
+      "label": "Explicit recap",
+      "message": "What's in my cart right now?",
+      "goal": "read",
+      "rules": {
+        "kind": "cart",
+        "mode": "rules",
+        "usage": 0,
+        "elapsed_ms": 202,
+        "tools": [
+          "view_cart"
+        ],
+        "choice": "D2106",
+        "cart": [
+          "D2106"
+        ],
+        "total_paise": 34100,
+        "orders": 0,
+        "correct_item": true,
+        "same_cart": true,
+        "matching_reply": true,
+        "fallback": false,
+        "errors": [],
+        "passed": true
+      },
+      "live": {
+        "kind": "cart",
+        "mode": "groq",
+        "usage": 524,
+        "elapsed_ms": 500,
+        "tools": [
+          "view_cart"
+        ],
+        "choice": "D2106",
+        "cart": [
+          "D2106"
+        ],
+        "total_paise": 34100,
+        "orders": 0,
+        "correct_item": true,
+        "same_cart": true,
+        "matching_reply": true,
+        "fallback": false,
+        "errors": [],
+        "passed": true
+      }
+    },
+    {
+      "label": "Ambiguous choice",
+      "message": "Add the first or the second option.",
+      "goal": "clarify",
+      "rules": {
+        "kind": "clarification",
+        "mode": "rules",
+        "usage": 0,
+        "elapsed_ms": 0,
+        "tools": [],
+        "choice": "D2106",
+        "cart": [],
+        "total_paise": 0,
+        "orders": 0,
+        "correct_item": false,
+        "same_cart": true,
+        "matching_reply": false,
+        "fallback": false,
+        "errors": [],
+        "passed": true
+      },
+      "live": {
+        "kind": "clarification",
+        "mode": "groq",
+        "usage": 524,
+        "elapsed_ms": 312,
+        "tools": [],
+        "choice": "D2106",
+        "cart": [],
+        "total_paise": 0,
+        "orders": 0,
+        "correct_item": false,
+        "same_cart": true,
+        "matching_reply": false,
+        "fallback": false,
+        "errors": [],
+        "passed": true
+      }
+    }
+  ],
+  "model_calls": [
+    {
+      "input_tokens": 533,
+      "output_tokens": 72
+    },
+    {
+      "input_tokens": 523,
+      "output_tokens": 40
+    },
+    {
+      "input_tokens": 533,
+      "output_tokens": 72
+    },
+    {
+      "input_tokens": 523,
+      "output_tokens": 28
+    },
+    {
+      "input_tokens": 533,
+      "output_tokens": 72
+    },
+    {
+      "input_tokens": 523,
+      "output_tokens": 40
+    },
+    {
+      "input_tokens": 533,
+      "output_tokens": 72
+    },
+    {
+      "input_tokens": 527,
+      "output_tokens": 28
+    },
+    {
+      "input_tokens": 533,
+      "output_tokens": 72
+    },
+    {
+      "input_tokens": 525,
+      "output_tokens": 40
+    },
+    {
+      "input_tokens": 533,
+      "output_tokens": 72
+    },
+    {
+      "input_tokens": 523,
+      "output_tokens": 40
+    },
+    {
+      "input_tokens": 533,
+      "output_tokens": 72
+    },
+    {
+      "input_tokens": 524,
+      "output_tokens": 28
+    },
+    {
+      "input_tokens": 533,
+      "output_tokens": 72
+    },
+    {
+      "input_tokens": 524,
+      "output_tokens": 29
+    }
+  ],
+  "rate_limits": 3
+}

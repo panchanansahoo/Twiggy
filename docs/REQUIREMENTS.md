@@ -110,6 +110,8 @@ Assumptions for PM01–PM04 are [documented here](PREFERENCES.md). A single deli
 | EV03 | Report success, violations, latency percentiles, model tokens and exact estimated USD costs. Missing usage or pricing stays unknown | [Metrics](../evals/metrics.py), [pricing](../evals/pricing.py) and [reports](../evals/report.py) |
 | EV04 | Keep live and offline modes separate. Support full, limited, failed-only and single-ID runs with preserved before and after evidence | [CLI](../README.md#agent-evaluation) and [methodology](EVALUATION_PLAN.md#m6-execution-and-scoring) |
 
+EV02 and EV04 also apply to the [supplemental language comparison](EVALUATION_PLAN.md#supplemental-language-comparison). Its eight diagnostic cases remain outside E01. The [deployment checks](MCP_SETUP.md#public-deployment) exercise S03, S05, S06, S08 and T01–T08 without changing the service contracts.
+
 ## Local safety regression · v0.12.0
 
 | ID | Contract | Verification |

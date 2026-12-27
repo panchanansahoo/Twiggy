@@ -55,4 +55,6 @@ Status is recorded honestly against verified evidence in this workspace. Uncheck
 - [x] Keep the existing free plans and separate web and API links. Allow for startup latency after idle periods.
 - [x] Daytime [results](../evals/results/README.md) on clean `ccde6d4` show 32/40 live and 34/40 offline. Separate retries preserve the two provider failures in the original 40.
 - [x] The hosted Hinglish rehearsal returned milder vegetarian options, placed one ₹148 simulated order after approval and cancelled it. Remote Inspector CLI checks passed.
+- [x] The [live SDK rehearsal](DEMO_SCRIPT.md) verified Groq usage and both Lab boundaries. The simulated ₹2,058 cart required a second decision. The first returned a challenge with empty history. The second produced one tracked and cancelled order.
+- [x] The [eight paired dialogues](../evals/rehearsals/README.md) and [six source-case explanations](INTERVIEW_PREPARATION.md#explain-all-six-misses) are ready for review. Keep the original 40-case score separate.
 - [ ] Check microphone recognition and playback on the target device using the [walkthrough](DEMO_SCRIPT.md). The automated voice tests use simulated speech.

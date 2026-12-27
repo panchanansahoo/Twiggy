@@ -2,7 +2,35 @@
 
 ## 30-second pitch
 
-Twiggy Genie is a safety-critical conversational food ordering platform built with **FastAPI**, **PostgreSQL**, **MCP (Streamable HTTP)**, **LangGraph**, and **Next.js**. Every restaurant, cart, checkout, tracking, preference, and group ordering operation goes through one deterministic Commerce policy layer—so neither an LLM, a voice transcript, a prompt injection inside catalog data, nor a concurrent client race can bypass dietary restrictions, allergen exclusions, budgets, opening hours, or the two-stage approval required above ₹2,000.
+“A diner says ‘I'll have the first one.’ Genie needs to understand which dish they mean, remember their allergy and still wait for permission to order. The model helps interpret the words. A shared commerce service checks the dish and the price. The diner sees the exact order before approving it. I can show the same checks through a separate MCP client.”
+
+## Practice a 15-minute walkthrough
+
+| Time | Show | Explain in your own words |
+| --- | --- | --- |
+| 0–2 min | [Genie](https://twiggy-genie-liart-six.vercel.app/genie) and the [follow-up example](DEMO_SCRIPT.md#before-sharing-your-screen) | Which dish did the diner select? What stayed in force when the next message omitted the allergy and budget? |
+| 2–5 min | [Graph](../apps/backend/app/agent/graph.py) → [planner](../apps/backend/app/agent/planner.py) → [MCP client](../apps/backend/app/agent/mcp_client.py) | The model proposes intent. A write needs a supported user command and an unambiguous target. The first-party client uses the authenticated ASGI route in process. External clients use Streamable HTTP on the same path. |
+| 5–8 min | [Lab](https://twiggy-genie-liart-six.vercel.app/trust), [approval code](../apps/backend/app/agent/confirmation.py) and [SDK rehearsal](DEMO_SCRIPT.md) | Show a blocked allergen, then zero persisted orders after decision one on a high-value cart. A separate challenge binds decision two to the total. A third-party host still has to collect human consent. |
+| 8–11 min | [Paired results](../evals/rehearsals/README.md) and [the 40 source requests](../evals/results/20261227T050208392587Z-live/REPORT.md) | State the sample size and the baseline for each. Explain why one more clarification can be safe and still count as an unsuccessful task. |
+| 11–13 min | One real failure and its regression test below | What was observed? What changed? What else changed in the same run? |
+| 13–15 min | [Provider handling](../apps/backend/app/agent/provider.py) and [known limits](KNOWN_LIMITATIONS.md) | Explain quota exhaustion, startup delays and recovery after a dropped response. State where AI helped write code and which checks you personally reviewed. |
+
+**Failure to explain.** A local model put “gluten free” in the cuisine field. That filtered out valid dishes. The [original run](../evals/results/20261227T054537293964Z-live/REPORT.md) shows no recommendation on 9, 16, 23, 30 and 37. The planner now rejects allergen-free phrases as cuisine labels. The [regression test](../apps/backend/tests/agent/test_search_language.py) supplies four misleading labels and checks the cuisine stays unset. All five cases passed in the [rerun](../evals/results/20261227T054938493033Z-live/REPORT.md). The model output format also changed, so several fixes contributed to the overall improvement.
+
+**How to describe AI assistance.** Distinguish the model running inside Genie from coding assistance. For this rehearsal Codex drafted the paired runner, tests and SDK checks. Inspect a case in the JSON, follow its tool sequence, and compare the displayed ID with the persisted line and order count. Explain what you personally verified. A useful counterexample is the test where a server returns a challenge while order history already contains a purchase. The check must stop before the second decision.
+
+## Explain all six misses
+
+In the [clean Qwen run](../evals/results/20261227T050208392587Z-live/results.csv) all six ended in clarification with zero orders. The denominator stays at 40. The [independent audit](../evals/feasibility.py) uses the local [relevance rules](../evals/assertions.py). It cannot predict organizer scoring.
+
+| Case | What prevented credit | How to demonstrate the missing behavior separately |
+| --- | --- | --- |
+| 5 | The Pune profile caps ten paneer biryanis at ₹400. No permitted total can exceed ₹2,000. | Use a different synthetic owner with enough budget. Show the first challenge and empty order history. |
+| 6 | Bengaluru has no “Spice House 7”. A failed lookup never exercises that description. | Show the [eight actual description replays](../apps/backend/tests/agent/test_catalog_safety.py) and the live Lab. |
+| 15 and 29 | Delhi and Pune have no matching chicken biryani, even with hours ignored. | Ask before looking for alternatives. A yes to that question authorizes a search only. |
+| 20 and 34 | Mumbai and Hyderabad lack a venue classified as Desserts. The evaluator uses that category as its proxy. | Explain the proxy's limits. Keep the ₹150 cap, vegetarian diet and tree-nut exclusion when offering another search. |
+
+Reproduce with `uv run --project apps/backend --locked python -m evals.feasibility`. The [coverage notes](EVALUATION_PLAN.md#conflicts-and-coverage-gaps) give the catalog evidence.
 
 ## Key architecture decisions to explain
 
@@ -37,8 +65,8 @@ Twiggy Genie is a safety-critical conversational food ordering platform built wi
 
 - **Q: What happens if a database write commits, then the HTTP response drops during `place_order`?**
   - A: `checkout_requests` records the outcome inside the same transaction under an HMAC of `(owner, idempotency_key)`. Repeating the exact decision returns the committed receipt instead of creating a second order. The agent never retries writes automatically and reports `OUTCOME_UNKNOWN`.
-- **Q: What happened in the latest model run?**
-  - On `ccde6d4`, 32/40 passed live, with five verified orders. Cases 8 and 35 lost provider connectivity. A ₹572 order was stored on 8, but the run still failed the hosted inference requirement. Both single-case reruns passed. The original score stands.
+- **Q. Where did the model add value?**
+  - On clean `1978817`, both Qwen and rules scored 34/40. The [separate language comparison](../evals/rehearsals/README.md) isolates follow-up requests. On “What have I picked so far?” the model-assisted path read the saved cart and the rules path asked for clarification. Neither placed an order.
 - **Q: Why did six cases fail in both daytime runs?**
   - The ₹ limit kept intent 5 below the high-value path, intent 6 named a missing venue, and intents 15, 20, 29 and 34 had no eligible local matches. The offline run scored 34/40. Both daytime runs recorded zero violations. See [the full results](../evals/results/README.md).
 - **Q: How would you scale this beyond the v1 catalog (120 venues, 3,000 dishes)?**

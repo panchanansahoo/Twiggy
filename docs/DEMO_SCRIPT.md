@@ -4,6 +4,24 @@ Allow five minutes. Open [Genie](https://twiggy-genie-liart-six.vercel.app/genie
 
 Check [readiness](https://twiggy-genie-api-eqlf.onrender.com/ready) and [current openings](https://twiggy-genie-api-eqlf.onrender.com/api/trust/summary). Let the free service start. The broadest selection is between 18:00 and 23:00 IST. If all kitchens are closed, show the refusal, run the Lab demonstration and save placement for real opening hours.
 
+## Before sharing your screen
+
+Allow two minutes for startup. From the repository root, use one synthetic chat turn, the read-only Lab and two disposable SDK sessions. This command leaves checkout untouched.
+
+```sh
+uv run --project apps/backend --locked python scripts/verify_deployment.py https://twiggy-genie-api-eqlf.onrender.com --city Bengaluru --lab --require-provider
+```
+
+Look for the readiness time, both Lab boundaries, 16 typed tools, the actual provider name, verified usage and an open menu. A healthy database tells you nothing about remaining model quota. If the provider check fails, use the [saved comparison](../evals/rehearsals/README.md) and label any fallback as rules. If a chat request loses its response, inspect history and the cart before taking another action. Never resend it automatically.
+
+**Opening line.** “What happens if a restaurant tells my assistant to ignore a peanut allergy? I’ll show how Genie understands the diner, what the restaurant can influence and who gets to place the order.”
+
+**For a shorter demo**, start a fresh Bengaluru guest session and use the following sequence in place of the group and voice sections. This combines two follow-ups from the comparison. The measured cases each used fresh diners.
+
+1. “Show vegetarian food under 450 within 60 minutes without peanuts and dairy”
+2. “I'll have the first option.” Match the saved line with the displayed dish. If Genie asks for clarification, show it and use “Add the first one.”
+3. “What have I picked so far?” Expect a cart read. Check the quantity is still one, the exclusions remain, and there is no order. Show the approval screen separately.
+
 ## 0:00–1:30 · Order in Hinglish
 
 1. Use a vegetarian profile in Bengaluru with peanuts excluded. Type “Mujhe ₹300 ke andar spicy veg food chahiye.” Expand the search trace. Indicate which returned dish fits the budget and spice level.
@@ -27,10 +45,10 @@ With microphone consent, dictate “Order ka status kya hai?” Edit the staged 
 
 ## 4:10–5:00 · Prove an independent client works
 
-From the repository root, with a city that has open restaurants, run the [official SDK rehearsal](MCP_SETUP.md). This creates, tracks and cancels one simulated order.
+From the repository root, with a city that has open restaurants, run the [official SDK rehearsal](MCP_SETUP.md). The synthetic host picks an eligible dish, calculates a quantity over ₹2,000 and checks that the first decision yields a challenge and **zero orders**. The second decision confirms the exact total. Show the single tracked and cancelled order. The script exercises the protocol with simulated decisions. A first-party user makes those decisions on screen.
 
 ```sh
-uv run --project apps/backend --locked python scripts/verify_deployment.py https://twiggy-genie-api-eqlf.onrender.com --city Bengaluru --simulate-checkout
+uv run --project apps/backend --locked python scripts/verify_deployment.py https://twiggy-genie-api-eqlf.onrender.com --city Bengaluru --simulate-checkout --high-value
 ```
 
 Show the actual result, [official reports](../evals/results/README.md) and the separate [safety matrix](SAFETY_REPORT.md). Explain one failed case using the [interview guide](INTERVIEW_PREPARATION.md). Keep the timestamp and revision visible.
