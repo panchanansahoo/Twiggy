@@ -154,7 +154,7 @@ function TrustStrip() {
     {
       icon: LockKeyhole,
       title: "2-stage approval",
-      note: "Extra confirmation above ₹2,000",
+      note: "Extra check above\u00a0₹2,000",
     },
     {
       icon: Languages,
