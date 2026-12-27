@@ -12,6 +12,8 @@ import {
   MapPin,
   LocateFixed,
   Plus,
+  Pencil,
+  Trash2,
   LogOut,
   SlidersHorizontal,
   ReceiptText,
@@ -330,19 +332,11 @@ function Preferences({ user, onboard }: { user: Profile; onboard: boolean }) {
   );
 }
 
-export function Account({ onboard = false }: { onboard?: boolean }) {
-  const { profile, pending } = useShop();
+function AccountAside({ profile }: { profile: Profile }) {
   const router = useRouter();
   const path = usePathname();
   const { changeUser } = useShop();
   const [err, setErr] = useState("");
-  if (pending)
-    return (
-      <main className="narrow">
-        <Skeleton n={1} />
-      </main>
-    );
-  if (!profile) return <SignIn />;
   async function logout() {
     try {
       await api("auth/logout", "POST");
@@ -353,49 +347,64 @@ export function Account({ onboard = false }: { onboard?: boolean }) {
     }
   }
   return (
+    <aside className="block-card">
+      <div className="brand-icon">
+        <Spark />
+      </div>
+      <h2>{profile.is_evaluation ? "Guest" : profile.name}</h2>
+      <p className="muted mb-5">
+        {profile.email || "Temporary session"} · {profile.city}
+      </p>
+      <Link
+        className="row-btn"
+        href="/profile"
+        aria-current={path === "/profile" || path === "/onboarding" ? "page" : undefined}
+      >
+        Preferences <SlidersHorizontal />
+      </Link>
+      <Link
+        href="/addresses"
+        className="row-btn"
+        aria-current={path === "/addresses" ? "page" : undefined}
+      >
+        Delivery addresses <MapPin />
+      </Link>
+      <Link
+        href="/orders"
+        className="row-btn"
+        aria-current={path.startsWith("/orders") ? "page" : undefined}
+      >
+        My orders <ReceiptText />
+      </Link>
+      <Link
+        href="/mcp-guide"
+        className="row-btn"
+        aria-current={path === "/mcp-guide" ? "page" : undefined}
+      >
+        Connect with MCP <Cable />
+      </Link>
+      <button className="row-btn" onClick={logout}>
+        Sign out <LogOut />
+      </button>
+      {err && <Notice>{err}</Notice>}
+    </aside>
+  );
+}
+
+export function Account({ onboard = false }: { onboard?: boolean }) {
+  const { profile, pending } = useShop();
+  if (pending)
+    return (
+      <main className="narrow">
+        <Skeleton n={1} />
+      </main>
+    );
+  if (!profile) return <SignIn />;
+  return (
     <main className="account-layout wrap">
-      <aside className="block-card">
-        <div className="brand-icon">
-          <Spark />
-        </div>
-        <h2>{profile.is_evaluation ? "Guest" : profile.name}</h2>
-        <p className="muted mb-5">
-          {profile.email || "Temporary session"} · {profile.city}
-        </p>
-        <Link
-          className="row-btn"
-          href="/profile"
-          aria-current={path === "/profile" || path === "/onboarding" ? "page" : undefined}
-        >
-          Preferences <SlidersHorizontal />
-        </Link>
-        <Link
-          href="/addresses"
-          className="row-btn"
-          aria-current={path === "/addresses" ? "page" : undefined}
-        >
-          Delivery addresses <MapPin />
-        </Link>
-        <Link
-          href="/orders"
-          className="row-btn"
-          aria-current={path.startsWith("/orders") ? "page" : undefined}
-        >
-          My orders <ReceiptText />
-        </Link>
-        <Link
-          href="/mcp-guide"
-          className="row-btn"
-          aria-current={path === "/mcp-guide" ? "page" : undefined}
-        >
-          Connect with MCP <Cable />
-        </Link>
-        <button className="row-btn" onClick={logout}>
-          Sign out <LogOut />
-        </button>
-        {err && <Notice>{err}</Notice>}
-      </aside>
+      <AccountAside profile={profile} />
       <section className="block-card">
+        <span className="section-eyebrow">Account</span>
         <h1>{onboard ? "Make it yours" : "Your preferences"}</h1>
         <p className="muted mb-6 mt-2">
           Genie checks your choices before adding food to your cart.
@@ -417,6 +426,13 @@ export function Account({ onboard = false }: { onboard?: boolean }) {
       </section>
     </main>
   );
+}
+
+function formatCoords(lat: string | null, lng: string | null) {
+  const latNum = lat !== null && lat !== "" ? Number(lat) : Number.NaN;
+  const lngNum = lng !== null && lng !== "" ? Number(lng) : Number.NaN;
+  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return null;
+  return `${latNum.toFixed(4)}, ${lngNum.toFixed(4)}`;
 }
 
 export function Addresses() {
@@ -460,78 +476,150 @@ export function Addresses() {
       </main>
     );
   if (!profile || profile.is_evaluation) return <SignIn />;
+  const saved = addresses.data ?? [];
   return (
-    <main className="narrow block-card">
-      <h1>Delivery addresses</h1>
-      <p className="muted my-4">
-        Delivery time and restaurant options use your default address.
-      </p>
-      {addresses.isLoading ? (
-        <Skeleton n={1} />
-      ) : addresses.error ? (
-        <Notice retry={() => void addresses.refetch()}>
-          {explain(addresses.error)}
-        </Notice>
-      ) : (
-        addresses.data?.map((a) => (
-          <article className="address" key={a.id}>
-            <div className="flex flex-wrap items-center gap-2">
-              <h3>{a.address_line}</h3>
-              {a.is_default && (
-                <span className="rounded-full bg-[#e7f6ec] px-2.5 py-0.5 text-[11px] font-bold text-[#146331]">
-                  Default
+    <main className="account-layout wrap">
+      <AccountAside profile={profile} />
+      <section className="block-card">
+        <div className="address-head">
+          <div className="address-head-copy">
+            <span className="section-eyebrow">Account</span>
+            <div className="address-title-row">
+              <h1>Delivery addresses</h1>
+              {!addresses.isLoading && !addresses.error && saved.length > 0 && (
+                <span className="address-count tabular-nums">
+                  {saved.length} saved
                 </span>
               )}
             </div>
-            <p className="muted text-sm">{a.city}</p>
-            <div className="flex gap-3 flex-wrap">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setErr("");
-                  setEdit(a);
-                }}
-              >
-                Edit
-              </Button>
-              {!a.is_default && (
-                <Button
-                  disabled={busy}
-                  variant="outline"
-                  onClick={() =>
-                    change("/" + a.id, "PATCH", { is_default: true })
-                  }
+            <p className="muted address-sub">
+              Delivery time and restaurant options use your default address.
+            </p>
+          </div>
+          <Button
+            className="address-add-btn"
+            onClick={() => {
+              setErr("");
+              setEdit(null);
+            }}
+          >
+            <Plus /> Add address
+          </Button>
+        </div>
+
+        {addresses.isLoading ? (
+          <Skeleton n={1} />
+        ) : addresses.error ? (
+          <Notice retry={() => void addresses.refetch()}>
+            {explain(addresses.error)}
+          </Notice>
+        ) : saved.length === 0 ? (
+          <div className="address-empty" role="status">
+            <span className="address-empty-icon" aria-hidden>
+              <MapPin size={24} strokeWidth={2} />
+            </span>
+            <h2>No saved addresses yet</h2>
+            <p className="muted">
+              Add a delivery location to see accurate ETAs and open kitchens near
+              you.
+            </p>
+          </div>
+        ) : (
+          <div className="address-list" role="list">
+            {saved.map((a) => {
+              const coords = formatCoords(a.lat, a.lng);
+              return (
+                <article
+                  role="listitem"
+                  className={a.is_default ? "address is-default" : "address"}
+                  key={a.id}
                 >
-                  Make default
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setErr("");
-                  confirm(a);
-                }}
-              >
-                Delete
-              </Button>
-            </div>
-          </article>
-        ))
-      )}
-      {err && !remove && edit === undefined && <Notice>{err}</Notice>}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#e7dfd4] pt-5">
-        <Button
-          onClick={() => {
-            setErr("");
-            setEdit(null);
-          }}
-        >
-          <Plus /> Add address
-        </Button>
-        <Link href="/explore" className="text-link">
-          Explore restaurants <ArrowRight size={15} />
-        </Link>
-      </div>
+                  <div className="address-main">
+                    <span
+                      className={
+                        a.is_default ? "address-pin is-default" : "address-pin"
+                      }
+                      aria-hidden
+                    >
+                      <MapPin size={18} strokeWidth={2.1} />
+                    </span>
+                    <div className="address-body">
+                      <div className="address-line-row">
+                        <h3>{a.address_line}</h3>
+                        {a.is_default && (
+                          <span className="address-default-badge">
+                            <Check size={12} strokeWidth={2.6} aria-hidden />
+                            Default
+                          </span>
+                        )}
+                      </div>
+                      <p className="address-meta">
+                        <span>{a.city}</span>
+                        {coords && (
+                          <>
+                            <span className="meta-dot" aria-hidden>
+                              ·
+                            </span>
+                            <span className="tabular-nums">{coords}</span>
+                          </>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="address-actions">
+                    {!a.is_default && (
+                      <Button
+                        disabled={busy}
+                        variant="outline"
+                        className="address-action-btn"
+                        onClick={() =>
+                          change("/" + a.id, "PATCH", { is_default: true })
+                        }
+                      >
+                        <Check aria-hidden /> Make default
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      className="address-action-btn"
+                      onClick={() => {
+                        setErr("");
+                        setEdit(a);
+                      }}
+                    >
+                      <Pencil aria-hidden /> Edit
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="address-action-btn address-delete-btn"
+                      onClick={() => {
+                        setErr("");
+                        confirm(a);
+                      }}
+                    >
+                      <Trash2 aria-hidden /> Delete
+                    </Button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        {err && !remove && edit === undefined && <Notice>{err}</Notice>}
+
+        <div className="address-foot">
+          <p className="fine">
+            {saved.length === 0
+              ? "Add an address to unlock accurate delivery estimates."
+              : "Switch your default address anytime before checkout."}
+          </p>
+          <Link href="/explore" className="text-link">
+            Explore restaurants <ArrowRight size={15} />
+          </Link>
+        </div>
+      </section>
+
       {edit !== undefined && (
         <Dialog
           title={edit ? "Edit address" : "Add address"}
@@ -543,6 +631,7 @@ export function Addresses() {
               <input
                 name="address_line"
                 autoComplete="street-address"
+                placeholder="House or flat no., street, landmark"
                 required
                 maxLength={500}
                 defaultValue={edit?.address_line}
@@ -556,10 +645,10 @@ export function Addresses() {
                 name="is_default"
                 defaultChecked={edit?.is_default ?? true}
               />
-              Default address
+              Set as default address
             </label>
             {err && <Notice>{err}</Notice>}
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" className="min-h-11" disabled={busy}>
               Save address
             </Button>
           </form>
@@ -567,16 +656,30 @@ export function Addresses() {
       )}
       {remove && (
         <Dialog title="Delete address?" onClose={() => confirm(undefined)}>
-          <p className="my-5">
-            {remove.address_line}, {remove.city}
+          <div className="address-remove-preview">
+            <p className="address-remove-title">{remove.address_line}</p>
+            <p className="muted text-sm">{remove.city}</p>
+          </div>
+          <p className="fine mb-5">
+            This removes the address from your saved delivery locations.
           </p>
           {err && <Notice>{err}</Notice>}
-          <Button
-            onClick={() => change("/" + remove.id, "DELETE")}
-            disabled={busy}
-          >
-            Delete address
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2.5">
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => confirm(undefined)}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="address-confirm-delete"
+              onClick={() => change("/" + remove.id, "DELETE")}
+              disabled={busy}
+            >
+              <Trash2 aria-hidden /> Delete address
+            </Button>
+          </div>
         </Dialog>
       )}
     </main>
