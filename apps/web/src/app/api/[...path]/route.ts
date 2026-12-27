@@ -177,6 +177,9 @@ async function handle(req: NextRequest, context: Context) {
     }
     return response;
   } catch {
+    if (req.signal.aborted) {
+      return fail(499, "REQUEST_ABORTED");
+    }
     return fail(503, "BACKEND_STARTING");
   }
 }
