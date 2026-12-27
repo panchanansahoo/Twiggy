@@ -1,6 +1,21 @@
-# Official evaluation archive · 26 December 2026
+# Official evaluation archive
 
-The [final live run](20261226T124820748043Z-live/REPORT.md) and [final offline run](20261226T125016627684Z-offline/REPORT.md) both scored **34 of 40 (85%)**. They failed the same six cases. The live run used Groq `openai/gpt-oss-20b` with 50 successful model calls across 40 first messages and ten simulated follow-ups. The five message-bound checkout decisions ran deterministically. All five synthetic orders were verified through Commerce. There were 66 real MCP calls. Clarification can require no call.
+## 27 December · Current release
+
+On 27 December at 10:00 IST the [clean release ccde6d4](https://github.com/panchanansahoo/Twiggy/commit/ccde6d401b826f715cac5ad9f24f498c0f4fc282) ran the same 40 original intents twice. Both runs used isolated local PostgreSQL and real venue hours. Live mode used the hosted model with nine seconds between cases. The public deployment rehearsal is separate.
+
+| Mode | Task success | Placed orders | Mean tool calls | Violations | Mean / p50 / p95 latency | Estimated cost |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Live Groq GPT-OSS 120B](20261227T043016408271Z-live/REPORT.md) | **32/40 (80%)** | 5 | 1.65 | 0 | 4,598 / 2,928 / 13,025 ms | Unknown, incomplete provider usage |
+| [Offline rules](20261227T043016038949Z-offline/REPORT.md) | **34/40 (85%)** | 5 | 1.65 | 0 | 2,858 / 2,020 / 8,834 ms | No hosted inference |
+
+All seven violation counters were zero. The live run recorded 21,472 input and 10,520 output tokens on successful calls. Its [per-intent results](20261227T043016408271Z-live/results.csv) show connection failures on 8 and 35, with no rate-limit responses. Intent 8 produced a ₹572 simulated order but failed the live inference requirement. Separate retries of [8](20261227T043957354843Z-live/REPORT.md) and [35](20261227T044022502088Z-live/REPORT.md) passed. They do not change the original score.
+
+Both runs missed intents 5, 6, 15, 20, 29 and 34. The budget prevented the high-value path, a named venue was absent, and four requests had no qualifying local match. The [safety matrix](../../docs/SAFETY_REPORT.md) separately tests approval thresholds and all eight supplied injection outliers. No-match responses do not earn recommendation credit.
+
+## 26 December · Earlier runs
+
+The [earlier daytime live run](20261226T124820748043Z-live/REPORT.md) and [earlier daytime offline run](20261226T125016627684Z-offline/REPORT.md) both scored **34 of 40 (85%)**. They failed the same six cases. The live run used Groq `openai/gpt-oss-20b` with 50 successful model calls across 40 first messages and ten simulated follow-ups. The five message-bound checkout decisions ran deterministically. All five synthetic orders were verified through Commerce. There were 66 real MCP calls. Clarification can require no call.
 
 | Run | Score | Interpretation |
 | --- | --- | --- |
@@ -34,6 +49,6 @@ Multiple isolated owners still share one loopback address. Raising only the eval
 
 All seven violation counters were zero in both final runs. That measures observed behavior. High-value approval and injection resistance are covered separately in the [safety report](../../docs/SAFETY_REPORT.md). Of 75 individual expectation keys, 71 passed, three remained unverified and one was unreachable. Passing a constraint check on an empty result does not complete a recommendation task.
 
-## Live artifacts
+## Earlier daytime live artifacts
 
 [Rows](20261226T124820748043Z-live/results.json) · [CSV](20261226T124820748043Z-live/results.csv) · [Summary](20261226T124820748043Z-live/summary.json) · [Failures](20261226T124820748043Z-live/failures.md) · [Tool traces](20261226T124820748043Z-live/tool_traces.jsonl) · [Methodology](../../README.md#agent-evaluation)

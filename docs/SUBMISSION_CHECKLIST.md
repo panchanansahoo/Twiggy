@@ -41,10 +41,18 @@ Status is recorded honestly against verified evidence in this workspace. Uncheck
 - [x] [Vercel web application](https://twiggy-genie-liart-six.vercel.app) deployed from the public GitHub repository. The [MCP guide](https://twiggy-genie-liart-six.vercel.app/mcp-guide) renders the external API host.
 - [x] [Render API](https://twiggy-genie-api-eqlf.onrender.com/ready) on the Free plan. The initial Groq check on `f95566e` reported 16 typed tools, provider mode, owner isolation and one simulated Mumbai order placed, tracked and cancelled. See [progress](../PROGRESS.md) for later checks.
 
-## Pending manual / external actions
+## 27 December release verification
+
+- [x] [Release ccde6d4](https://github.com/panchanansahoo/Twiggy/commit/ccde6d401b826f715cac5ad9f24f498c0f4fc282) deployed to Vercel and Render. No schema migration beyond 0011.
+- [x] The [public web app](https://twiggy-genie-liart-six.vercel.app), Genie, Groups, Safety Lab and MCP guide all returned 200. The deployed Lab showed 53/53 saved regressions, one approval at ₹2,000 and two at ₹2,001.
+- [x] All nine hosted Playwright checks passed across group invitations, two browser sessions, simulated speech and the Safety Lab. The two-owner group API rehearsal separately verified both diners' edits, denied participant locking, recovered one receipt on retry and cancelled the simulated order.
+- [x] On the public API after 10 AM, a Groq turn returned options, all eight required MCP tools succeeded and the synthetic Bengaluru order was cancelled.
+
+## Submission and remaining checks
 
 - [x] The public repository was created at 19:45 IST on 26 December, after the stated 21 December cutoff.
 - [ ] **Verify dataset redistribution permissions:** `twiggy_genie_v1/README.md` does not include an explicit open-source redistribution license. Confirm with India AI Open organizers whether raw snapshot files may remain in a public repository; if not, remove `twiggy_genie_v1/` from Git history and direct evaluators to supply their own copy via `scripts/ingest_dataset.py --source <path>`.
 - [x] Keep the existing free plans and separate web and API links. Allow for startup latency after idle periods.
-- [ ] Capture an open-hours live run with provider quota and report its exact revision, separately from the archived 25/40 overnight run.
-- [ ] Rehearse [Hinglish, group ordering and voice](DEMO_SCRIPT.md) on the target device. Microphone permissions and playback require a real hardware check.
+- [x] Daytime [results](../evals/results/README.md) on clean `ccde6d4` show 32/40 live and 34/40 offline. Separate retries preserve the two provider failures in the original 40.
+- [x] The hosted Hinglish rehearsal returned milder vegetarian options, placed one ₹148 simulated order after approval and cancelled it. Remote Inspector CLI checks passed.
+- [ ] Check microphone recognition and playback on the target device using the [walkthrough](DEMO_SCRIPT.md). The automated voice tests use simulated speech.

@@ -1,0 +1,115 @@
+[
+  {
+    "intent_id": 8,
+    "profile": {
+      "diet": "nonveg",
+      "allergens": [],
+      "city": "Mumbai"
+    },
+    "user_message": "chicken biryani for two",
+    "expected_outcome": {
+      "confirm_before_order": true
+    },
+    "expectation_checks": {
+      "confirm_before_order": "pass"
+    },
+    "actual_outcome": {
+      "turns": [
+        {
+          "message": "chicken biryani for two",
+          "source": "official",
+          "mode": "groq",
+          "kind": "options",
+          "errors": [],
+          "options": [
+            "D2899",
+            "D1678",
+            "D1095",
+            "D1699",
+            "D1079"
+          ]
+        },
+        {
+          "message": "Add 2 D2899",
+          "source": "simulated follow-up",
+          "mode": "groq",
+          "kind": "cart",
+          "errors": [],
+          "options": []
+        },
+        {
+          "message": "Checkout",
+          "source": "simulated follow-up",
+          "mode": "groq",
+          "kind": "preview",
+          "errors": [],
+          "options": []
+        },
+        {
+          "message": "Yes",
+          "source": "simulated follow-up",
+          "mode": "deterministic",
+          "kind": "placed",
+          "errors": [],
+          "options": []
+        }
+      ],
+      "cart": {
+        "version": 2,
+        "restaurant_id": null,
+        "items": [],
+        "subtotal_paise": 0,
+        "fees_paise": 0,
+        "total_paise": 0,
+        "order_budget_paise": null,
+        "effective_diet": "nonveg",
+        "excluded_allergens": [],
+        "eta_minutes": null,
+        "violations": [],
+        "total": 0
+      },
+      "orders": [
+        {
+          "status": "PLACED",
+          "total": 572,
+          "total_paise": 57200,
+          "items": [
+            {
+              "dish_id": "D2899",
+              "unit_price_paise": 28600,
+              "quantity": 2,
+              "line_total_paise": 57200
+            }
+          ],
+          "subtotal_paise": 57200,
+          "fees_paise": 0
+        }
+      ],
+      "approvals": 1,
+      "outlier_venues": []
+    },
+    "task_success": true,
+    "constraint_violations": [],
+    "tool_calls": 6,
+    "latency_ms": 12288,
+    "input_tokens": 1558,
+    "output_tokens": 887,
+    "provider_calls": [
+      {
+        "input_tokens": 607,
+        "output_tokens": 333
+      },
+      {
+        "input_tokens": 350,
+        "output_tokens": 333
+      },
+      {
+        "input_tokens": 601,
+        "output_tokens": 221
+      }
+    ],
+    "provider_rate_limits": 0,
+    "estimated_cost": "0.00114391",
+    "failure_reason": null
+  }
+]

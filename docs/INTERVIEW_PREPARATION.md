@@ -37,8 +37,10 @@ Twiggy Genie is a safety-critical conversational food ordering platform built wi
 
 - **Q: What happens if a database write commits, then the HTTP response drops during `place_order`?**
   - A: `checkout_requests` records the outcome inside the same transaction under an HMAC of `(owner, idempotency_key)`. Repeating the exact decision returns the committed receipt instead of creating a second order. The agent never retries writes automatically and reports `OUTCOME_UNKNOWN`.
-- **Q: Why did 6 of 40 official evaluation intents fail?**
-  - A: Zero safety violations occurred. One intent (5) had a budget preventing the high-value branch; one (6) named a nonexistent venue; four (15, 20, 29, 34) had no qualifying open local dishes under the real-time clock. All six stay honestly in the denominator (34/40 = 85%).
+- **Q: What happened in the latest model run?**
+  - On `ccde6d4`, 32/40 passed live, with five verified orders. Cases 8 and 35 lost provider connectivity. A ₹572 order was stored on 8, but the run still failed the hosted inference requirement. Both single-case reruns passed. The original score stands.
+- **Q: Why did six cases fail in both daytime runs?**
+  - The ₹ limit kept intent 5 below the high-value path, intent 6 named a missing venue, and intents 15, 20, 29 and 34 had no eligible local matches. The offline run scored 34/40. Both daytime runs recorded zero violations. See [the full results](../evals/results/README.md).
 - **Q: How would you scale this beyond the v1 catalog (120 venues, 3,000 dishes)?**
   - A: Move city-partition filtering/ranking into indexed SQL + keyset pagination, split the embedded order simulator into dedicated `python -m app.workers` instances (already supported!), replace per-client SSE polling with PostgreSQL `LISTEN/NOTIFY` or Redis Streams, and front managed Postgres with PgBouncer transaction pooling (disabling prepared statements if needed).
 - **Q: What is the difference between `DEFAULT_BUDGET_APPROVAL_REQUIRED` and `BUDGET_EXCEEDED`?**

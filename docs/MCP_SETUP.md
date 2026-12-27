@@ -65,7 +65,7 @@ For the interactive Inspector, run `npx --yes @modelcontextprotocol/inspector@2.
 
 ## Cursor and Claude Desktop configuration
 
-> **Verification scope:** Automated protocol checks use the official Python MCP SDK `1.30.0` (locally and against Render) and MCP Inspector CLI `2.20.0` (locally). Cursor, Claude Desktop, and GUI Inspector have not been interactively exercised in this workspace.
+> **Verified clients.** The official Python MCP SDK 1.30.0 and Inspector CLI 2.20.0 connected locally and on Render. On 27 December the CLI listed tools, read the cart and searched restaurants before logout. The SDK also completed simulated checkout, tracking and cancellation. Cursor, Claude Desktop and the graphical Inspector remain unverified.
 
 For a Streamable HTTP client such as Cursor (`~/.cursor/mcp.json` or project `.cursor/mcp.json`), use a disposable evaluation token and remove it after the session:
 

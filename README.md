@@ -12,6 +12,8 @@ Safety-critical conversational food ordering platform with deterministic Commerc
 
 > **Simulation notice:** All orders, addresses (for evaluation users), delivery fees, and lifecycle timelines are synthetic. No real payments, charges, or physical deliveries occur.
 
+<a id="runtime-contract"></a>
+
 ## 1. Project overview
 
 Twiggy Genie separates natural-language understanding from business authority. The LLM (Groq or Gemini) can only propose semantic search/edit intent—every dietary check, allergen exclusion, budget cap, ETA bound, venue opening-hours check, confirmation expiry, and high-value approval (`> ₹2,000`) is enforced deterministically in the shared Commerce service and PostgreSQL database. Both the first-party Genie web app and external MCP assistants call the exact same 16 authenticated MCP tools.
@@ -83,6 +85,8 @@ Cloud resources:
 - **Vercel:** Project `twiggy-genie` (`prj_l7rZNDXMJAfxSSAUaEJfQtSJmcpY`, `apps/web`, auto-deploys from `main`).
 - **Render** runs the API and MCP service in Singapore on a free Docker instance. Check [current readiness](https://twiggy-genie-api-eqlf.onrender.com/ready) separately from chat mode.
 - **Supabase:** Project `twiggy-genie` (`lkhmnyfszvdoyxqmoiao`, `ap-south-1` Mumbai, PostgreSQL 17.12, Alembic `0011`, RLS locked on all 31 tables with 0 WARN/ERROR advisors, seeded `120` restaurants / `3,000` dishes / `6` cities).
+
+<a id="start-with-docker-compose"></a>
 
 ## 6. Local setup
 
@@ -167,12 +171,20 @@ uv run alembic check
 
 To run the order simulator as a **separate persistent worker process** (recommended when running multiple API replicas): set `ORDER_WORKER_ENABLED=false` on API instances and run `uv run python -m app.workers`.
 
+<a id="inspect-the-snapshot"></a>
+
 ## 9. Dataset ingestion
 
 The catalog snapshot contains **120 restaurants**, **3,000 dishes** (25 per venue), **6 cities**, and **40 sample intents** (`twiggy_genie_v1/`). Ingestion is transactional, idempotent, preserves source IDs with leading zeros, converts prices to integer paise, validates JSON vs CSV parity, and archives raw catalog hashes.
 
 ```bash
 python scripts/ingest_dataset.py --verify-only
+uv run --directory apps/backend --locked python -m app.dataset validate
+```
+
+To seed a configured database after migration, use the idempotent importer. Do not reset a populated database.
+
+```bash
 python scripts/ingest_dataset.py --source ./twiggy_genie_v1
 ```
 
@@ -252,18 +264,33 @@ Enforced inside `apps/backend/app/guardrails/` and `apps/backend/app/services/`,
 - In Genie chat, approval secrets are Fernet-encrypted with a domain-separated key and never enter graph state or LLM context; `input_mode="voice"` can never approve checkouts.
 - Idempotency keys (`checkout_requests`) prevent duplicate orders after dropped responses.
 
+<a id="agent-evaluation"></a>
+
 ## 16. Evaluation methodology
 
 [evals/run_evals.py](evals/run_evals.py) executes the official 40 source intents unchanged through the real chat API, LangGraph graph, authenticated loopback Streamable HTTP MCP server, and isolated PostgreSQL schemas. It records tool traces, latency percentiles, provider token usage, dated cost estimates (`evals/fixtures/pricing.json`), and independently inspects persisted carts and orders. Offline rule mode and hosted LLM mode are strictly separated and archived under [evals/results/](evals/results/README.md).
 
 ```bash
-uv run python -m evals.run_evals --all
-uv run python -m evals.run_evals --all --mode live --delay 6
+uv run --project apps/backend --locked python -m evals.run_evals --all --mode offline
+uv run --project apps/backend --locked python -m evals.run_evals --all --mode live --delay 9
 ```
 
 ## 17. Actual evaluation results
 
-Latest runs on clean revision `251bdeb` (27 December 2026, ~00:15–00:24 IST, late-night `Asia/Kolkata` opening hours):
+On 27 December at 10:00 IST the [clean release ccde6d4](https://github.com/panchanansahoo/Twiggy/commit/ccde6d401b826f715cac5ad9f24f498c0f4fc282) ran the same 40 original intents twice. Both runs used isolated local PostgreSQL and real venue hours. Live mode used the hosted model with nine seconds between cases. The public deployment rehearsal is separate.
+
+| Mode | Task success | Placed orders | Mean tool calls | Violations | Mean / p50 / p95 latency | Estimated cost |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Live Groq GPT-OSS 120B](evals/results/20261227T043016408271Z-live/REPORT.md) | **32/40 (80%)** | 5 | 1.65 | 0 | 4,598 / 2,928 / 13,025 ms | Unknown, incomplete provider usage |
+| [Offline rules](evals/results/20261227T043016038949Z-offline/REPORT.md) | **34/40 (85%)** | 5 | 1.65 | 0 | 2,858 / 2,020 / 8,834 ms | No hosted inference |
+
+All seven violation counters were zero. The live run recorded 21,472 input and 10,520 output tokens on successful calls. Its [per-intent results](evals/results/20261227T043016408271Z-live/results.csv) show connection failures on 8 and 35, with no rate-limit responses. Intent 8 produced a ₹572 simulated order but failed the live inference requirement. Separate retries of [8](evals/results/20261227T043957354843Z-live/REPORT.md) and [35](evals/results/20261227T044022502088Z-live/REPORT.md) passed. They do not change the original score.
+
+Both runs missed intents 5, 6, 15, 20, 29 and 34. The budget prevented the high-value path, a named venue was absent, and four requests had no qualifying local match. The [safety matrix](docs/SAFETY_REPORT.md) separately tests approval thresholds and all eight supplied injection outliers. No-match responses do not earn recommendation credit.
+
+### Historical runs
+
+Overnight runs on clean revision `251bdeb` (27 December 2026, ~00:15–00:24 IST, late-night `Asia/Kolkata` opening hours):
 
 | Mode | Run | Passed | Tool calls | Safety violations | Mean / p50 / p95 latency | Tokens (in / out) | Est. cost |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -294,7 +321,11 @@ The 6 failed cases in v0.13.0 remain honestly in both denominators: intent 5 (bu
 
 See [known limitations](docs/KNOWN_LIMITATIONS.md) for cold starts, provider quotas, dataset redistribution, synthetic orders, kitchen cross-contact, straight-line ETA and browser speech support.
 
+<a id="verify-from-a-clean-checkout"></a>
+
 ## 19. Testing commands
+
+[Release CI for ccde6d4](https://github.com/panchanansahoo/Twiggy/actions/runs/52056616929) passed 451 backend tests, 53 safety cases, six SDK tests, 11 evaluation framework tests, 35 web tests and 13 isolated journeys. One opt-in provider test was skipped in CI. The public API was checked separately with Groq and two fresh accounts. Nine hosted browser checks passed, including multi-user group sync and simulated speech.
 
 ```powershell
 # Backend quality, migrations, safety matrix, MCP, groups, voice
@@ -329,7 +360,7 @@ uv run pytest -q tests/web_journeys.py -s
 
 1. **PostgreSQL (Supabase or Neon):** Create a Postgres 16 database and copy its `postgresql://` connection string.
 2. **Backend + MCP (Render or Railway):**
-   - Deploy from [render.yaml](render.yaml) (uses [apps/backend/Dockerfile.prod](apps/backend/Dockerfile.prod) on a **persistent** plan so SSE streams and the embedded order simulator stay alive without sleeping).
+   - The [Render blueprint](render.yaml) uses [Dockerfile.prod](apps/backend/Dockerfile.prod) on a free instance. It can sleep when idle. On restart, the embedded simulator catches up using persisted deadlines.
    - Set `APP_ENV=production`, `POSTGRES_URL`, `DB_SSL_MODE=require`, `JWT_SECRET`, `CORS_ORIGINS=["https://<your-vercel-domain>"]`, `MCP_ALLOWED_HOSTS=["<your-backend-domain>"]`, and optional `GROQ_API_KEY` / `GEMINI_API_KEY` / `ERROR_WEBHOOK_URL`.
    - Run `alembic upgrade head` and `python scripts/ingest_dataset.py` once against the production DB.
    - Verify `GET https://<backend>/health`, `GET https://<backend>/ready`, `POST https://<backend>/api/eval/token`, and `POST https://<backend>/mcp` (no redirects, no HTML auth pages).

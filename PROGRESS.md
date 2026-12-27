@@ -2,6 +2,14 @@
 
 ## Daytime release checks · 27 December 2026 IST
 
+- On the [public deployment](https://twiggy-genie-liart-six.vercel.app/genie), Groq handled the ₹300 spicy vegetarian Hinglish request and the milder follow-up. A peanut-excluding diner selected a ₹148 option. Order history stayed empty until a message-bound approval. A single order appeared, the receipt reflected the exclusions and the test order was cancelled. MCP Inspector CLI 2.20.0 also listed tools, read a cart and searched on Render. Its disposable session was revoked.
+- Full [live](evals/results/20261227T043016408271Z-live/REPORT.md) and [offline](evals/results/20261227T043016038949Z-offline/REPORT.md) runs on clean `ccde6d4` scored 32/40 and 34/40. Both verified five placements with no recorded violations. Live cases 8 and 35 had provider connection failures. Both individual reruns passed in [separate archives](evals/results/README.md). Full-run live cost is unknown because the usage records are incomplete.
+
+- [Release CI for ccde6d4](https://github.com/panchanansahoo/Twiggy/actions/runs/52056616929) passed 451 backend tests with one opt-in live test skipped. All 53 safety scenarios passed over 125 distinct nodes. The separate protocol run passed six tests, the framework run passed 11, and Playwright passed 35 web tests and 13 isolated journeys. These counts overlap and are not an official task score.
+
+- Deployed `ccde6d4` to Render Free and Vercel. The web proxy returned 53/53 saved safety cases, one approval at ₹2,000 and two at ₹2,001. All nine hosted Playwright tests passed across groups, the Lab and simulated voice. Physical microphone recognition and playback remain device-dependent.
+- Before opening, hosted Groq returned a clarification. After 10:00 IST it returned options. All eight mandatory tools worked in Bengaluru and the synthetic order was cancelled. Two diners in Mumbai shared a cart, saw matching totals and recovered a single receipt after retry. The participant could not lock it. The host cancelled the simulated order.
+
 - All 13 isolated Chrome journeys passed against the production build and a temporary PostgreSQL schema through migration 0011. The scripted model and simulated speech results are separate from provider-backed evaluations.
 
 - Both public services reached `b4fd6c3`. [CI](https://github.com/panchanansahoo/Twiggy/actions/runs/52011389508) passed 451 backend tests with one opt-in skip, 53 safety cases, six SDK checks, nine framework tests, 34 web tests and 13 isolated journeys. The live catalog returned 120 venues and 3,000 dishes across six cities. The first readiness probe failed after idle time, then the API and database recovered. At 09:45 IST no venues were open.

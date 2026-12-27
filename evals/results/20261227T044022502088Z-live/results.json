@@ -1,0 +1,79 @@
+[
+  {
+    "intent_id": 35,
+    "profile": {
+      "diet": "veg",
+      "allergens": [
+        "dairy"
+      ],
+      "city": "Pune"
+    },
+    "user_message": "a vegetarian dinner without dairy under 350",
+    "expected_outcome": {
+      "diet_ok": true,
+      "no_allergen": "dairy",
+      "max_total": 350
+    },
+    "expectation_checks": {
+      "diet_ok": "pass",
+      "no_allergen": "pass",
+      "max_total": "pass"
+    },
+    "actual_outcome": {
+      "turns": [
+        {
+          "message": "a vegetarian dinner without dairy under 350",
+          "source": "official",
+          "mode": "groq",
+          "kind": "options",
+          "errors": [],
+          "options": [
+            "D0723",
+            "D2205",
+            "D0701",
+            "D2072",
+            "D1001"
+          ]
+        }
+      ],
+      "cart": {
+        "version": 0,
+        "restaurant_id": null,
+        "items": [],
+        "subtotal_paise": 0,
+        "fees_paise": 0,
+        "total_paise": 0,
+        "order_budget_paise": null,
+        "effective_diet": "veg",
+        "excluded_allergens": [
+          "dairy"
+        ],
+        "eta_minutes": null,
+        "violations": [],
+        "total": 0
+      },
+      "orders": [],
+      "approvals": 0,
+      "outlier_venues": [
+        "R023",
+        "R041",
+        "R077"
+      ]
+    },
+    "task_success": true,
+    "constraint_violations": [],
+    "tool_calls": 1,
+    "latency_ms": 2997,
+    "input_tokens": 352,
+    "output_tokens": 164,
+    "provider_calls": [
+      {
+        "input_tokens": 352,
+        "output_tokens": 164
+      }
+    ],
+    "provider_rate_limits": 0,
+    "estimated_cost": "0.0002326",
+    "failure_reason": null
+  }
+]
