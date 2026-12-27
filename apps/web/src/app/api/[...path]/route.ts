@@ -3,6 +3,7 @@ import { apiBase } from "@/lib/api";
 
 const cookie = "twiggy_session";
 const maxBodyBytes = 65_536;
+export const maxDuration = 60;
 const routes =
   /^(?:session|guest|trust\/(?:summary|evaluate)|auth\/(?:signup|login|logout)|profile|preferences(?:\/inferred)?|memories(?:\/[\da-f-]+)?|addresses(?:\/[\da-f-]+)?|restaurants(?:\/R\d{3}(?:\/menu)?)?|cart(?:\/items(?:\/[\da-f-]+)?)?|orders(?:\/(?:place|preview|[\da-f-]+(?:\/(?:track|cancel|events))?))?|groups(?:\/(?:join|[\da-f-]+(?:\/(?:restaurant|invites(?:\/[\da-f-]+)?|members\/[\da-f-]+|items(?:\/[\da-f-]+)?|lock|unlock|close|preview|place|events))?))?|chat(?:\/stream)?|conversations(?:\/(?:summaries|[\da-f-]+(?:\/summary)?))?)$/;
 type Context = { params: Promise<{ path: string[] }> };
@@ -60,8 +61,14 @@ async function handle(req: NextRequest, context: Context) {
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
   };
-  const fail = (status: number) =>
-    NextResponse.json({ error: { code: "UNAVAILABLE" } }, { status, headers });
+  const fail = (status: number, code = "UNAVAILABLE") =>
+    NextResponse.json(
+      { error: { code } },
+      {
+        status,
+        headers: status === 503 ? { ...headers, "Retry-After": "10" } : headers,
+      },
+    );
   if (!routes.test(path)) return fail(404);
   if (
     req.headers.get("x-twiggy") !== "web" ||
@@ -170,7 +177,7 @@ async function handle(req: NextRequest, context: Context) {
     }
     return response;
   } catch {
-    return fail(503);
+    return fail(503, "BACKEND_STARTING");
   }
 }
 

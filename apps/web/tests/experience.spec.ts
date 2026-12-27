@@ -425,6 +425,45 @@ test("truncated SSE never enables decisions or replays messages", async ({
   expect(posts).toBe(1);
 });
 
+test("503 wake-up shows a cold-start message distinct from offline errors", async ({
+  page,
+}) => {
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: "BACKEND_STARTING" } },
+    }),
+  );
+  await page.goto("/");
+  await expect(
+    page.getByText(
+      "Waking up Twiggy’s server — please wait ~1 min and retry.",
+    ),
+  ).toBeVisible();
+
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "text/html",
+      body: "<h1>Starting</h1>",
+    }),
+  );
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    page.getByText(
+      "Waking up Twiggy’s server — please wait ~1 min and retry.",
+    ),
+  ).toBeVisible();
+
+  await page.unroute("**/api/session");
+  await page.route("**/api/session", (route) => route.abort());
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    page.getByText("Couldn’t reach Twiggy. Check your connection and try again."),
+  ).toBeVisible();
+});
+
 test("accidentally pasted credentials are hidden from chat bubbles and titles", async ({
   page,
 }) => {

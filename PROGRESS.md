@@ -1,5 +1,10 @@
 # Project progress
 
+## Cold-start 503 wake-up handling · 28 December 2026 IST
+
+- **Proxy & client distinction:** Added `export const maxDuration = 60` and returned `503 { error: { code: "BACKEND_STARTING" } }` with `Retry-After: 10` on upstream `fetch()` failures in [route.ts](apps/web/src/app/api/%5B...path%5D/route.ts) (preserving existing codes on `401`/`403`/`404`/`413`/`502`). Mapped `BACKEND_STARTING` and non-JSON/generic `503` responses in [shop.ts](apps/web/src/lib/shop.ts) to `"Waking up Twiggy’s server — please wait ~1 min and retry."` and distinguished `navigator.onLine === false` in `explain()`. Added regression coverage in [experience.spec.ts](apps/web/tests/experience.spec.ts).
+- **Verification:** `eslint --max-warnings=0`, `next typegen && tsc --noEmit`, `next build` (**19/19 routes**), and Playwright E2E `npm run test:e2e` (**40/40 passed**, 29.3 s).
+
 ## Premium UI polish · 27 December 2026 IST
 
 - **Cohesive Warm Saffron Editorial visual system:** Unified tokens, warm linen ambient canvas, specular-lit shadows, and `tabular-nums` typography in [globals.css](apps/web/src/app/globals.css), [experience.css](apps/web/src/app/experience.css), and [button.tsx](apps/web/src/components/ui/button.tsx) using self-hosted Plus Jakarta Sans Variable (zero new dependencies, nonce-gated CSP intact). Upgraded [frame.tsx](apps/web/src/components/frame.tsx) with a sticky frosted glass topbar, pill active navigation, obsidian Cart pill, and structured footer; upgraded [common.tsx](apps/web/src/components/common.tsx) with card shimmer skeletons, animated dialog/sheet grabbers, and a 5-dot `SpiceMeter`.

@@ -138,6 +138,9 @@ const errors: Record<string, string> = {
   NOT_FOUND: "This item is unavailable.",
   RATE_LIMITED: "Too many requests. Please wait a moment.",
   CONFLICT: "This change couldn’t be saved. Check your details or active cart.",
+  BACKEND_STARTING:
+    "Waking up Twiggy’s server — please wait ~1 min and retry.",
+  OFFLINE: "You’re offline. Check your connection and retry.",
 };
 export class Problem extends Error {
   constructor(
@@ -176,8 +179,15 @@ export async function send(
     const data = await res.json().catch(() => null);
     if (res.status === 401 && !path.startsWith("auth/"))
       window.dispatchEvent(new Event("twiggy-expired"));
+    const rawCode =
+      typeof data?.error?.code === "string" ? data.error.code : undefined;
+    const code =
+      res.status === 503 &&
+      (!rawCode || rawCode === "UNAVAILABLE" || rawCode === "BACKEND_STARTING")
+        ? "BACKEND_STARTING"
+        : (rawCode ?? "NETWORK");
     throw new Problem(
-      data?.error?.code ?? "NETWORK",
+      code,
       path === "auth/login" && res.status === 401
         ? "Check your email and password."
         : path === "auth/signup" && res.status === 409
@@ -199,4 +209,6 @@ export async function api<T>(
 export const explain = (e: unknown) =>
   e instanceof Problem
     ? e.message
-    : "Couldn’t reach Twiggy. Check your connection and try again.";
+    : typeof navigator !== "undefined" && !navigator.onLine
+      ? errors.OFFLINE
+      : "Couldn’t reach Twiggy. Check your connection and try again.";
