@@ -15,7 +15,7 @@ from app.guardrails.errors import Code, Denied
 from app.guardrails.policies import tighten
 from app.models.commerce import Cart, CartItem
 from app.models.identity import User
-from app.repositories.cart import Basket, Catalog, catalog, load
+from app.repositories.cart import Basket, Catalog, catalog, load, load_read
 from app.schemas.cart import AddItem, CartView, ChangeItem, DefaultApproval
 from app.services.auth import Principal
 from app.services.cart_quote import Line, Quote, quote
@@ -97,8 +97,21 @@ class CartService:
         )
 
     async def read(self) -> CartView:
-        basket, records = await self._load(None)
-        return (await self.price(basket, records, contents(basket), editing=False)).view
+        instant = self.clock()
+        basket, records, venue_open = await load_read(self.db, self.owner.user_id, instant)
+        return (
+            await quote(
+                self.db,
+                self.config,
+                basket,
+                records,
+                contents(basket),
+                basket.cart.version,
+                self.owner.is_evaluation,
+                instant,
+                venue_open=venue_open,
+            )
+        ).view
 
     async def preview(self, expected_version: int | None = None) -> tuple[Basket, Quote]:
         """Fresh eligibility check. The calling transaction retains all locks."""

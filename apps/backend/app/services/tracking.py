@@ -96,10 +96,93 @@ async def summaries(
     ]
 
 
+async def _summary_and_confirmation(
+    db: AsyncSession, owner: UUID, order_id: UUID
+) -> tuple[Summary, CheckoutConfirmation]:
+    snapshot = CheckoutConfirmation.snapshot
+    order, source_id, name, minutes, confirmation = (
+        await db.execute(
+            select(
+                Order,
+                Restaurant.source_id,
+                func.coalesce(snapshot["restaurant"]["name"].as_string(), Restaurant.name),
+                snapshot["eta_minutes"].as_integer(),
+                CheckoutConfirmation,
+            )
+            .join(Restaurant, Restaurant.id == Order.restaurant_id)
+            .join(CheckoutConfirmation, CheckoutConfirmation.id == Order.confirmation_id)
+            .where(
+                Order.user_id == owner,
+                Order.id == order_id,
+                CheckoutConfirmation.user_id == owner,
+            )
+            .limit(1)
+        )
+    ).one()
+    summary = Summary(
+        order_id=order.id,
+        restaurant=Venue(id=source_id, name=name),
+        status=Status(order.status.upper()),
+        can_cancel=order.status in CANCELLABLE,
+        placed_at=order.created_at,
+        updated_at=order.status_changed_at,
+        next_transition_at=order.next_transition_at,
+        estimated_delivery_time=order.created_at + timedelta(minutes=minutes) if minutes else None,
+        total=rupees(order.total_paise),
+        total_paise=order.total_paise,
+    )
+    return summary, confirmation
+
+
 async def list_orders(db: AsyncSession, owner: UUID, page: int, size: int) -> OrderPage:
-    total = await db.scalar(select(func.count()).select_from(Order).where(Order.user_id == owner))
-    orders = await summaries(db, owner, offset=(page - 1) * size, limit=size)
-    return OrderPage(orders=orders, page=page, page_size=size, total=total or 0)
+    offset = (page - 1) * size
+    snapshot = CheckoutConfirmation.snapshot
+    rows = (
+        await db.execute(
+            select(
+                Order,
+                Restaurant.source_id,
+                func.coalesce(snapshot["restaurant"]["name"].as_string(), Restaurant.name),
+                snapshot["eta_minutes"].as_integer(),
+                func.count().over(),
+            )
+            .join(Restaurant, Restaurant.id == Order.restaurant_id)
+            .join(CheckoutConfirmation, CheckoutConfirmation.id == Order.confirmation_id)
+            .where(Order.user_id == owner)
+            .order_by(Order.created_at.desc(), Order.id.desc())
+            .offset(offset)
+            .limit(size)
+        )
+    ).all()
+    if rows:
+        total = int(rows[0][4])
+        orders = [
+            Summary(
+                order_id=order.id,
+                restaurant=Venue(id=source_id, name=name),
+                status=Status(order.status.upper()),
+                can_cancel=order.status in CANCELLABLE,
+                placed_at=order.created_at,
+                updated_at=order.status_changed_at,
+                next_transition_at=order.next_transition_at,
+                estimated_delivery_time=order.created_at + timedelta(minutes=minutes)
+                if minutes
+                else None,
+                total=rupees(order.total_paise),
+                total_paise=order.total_paise,
+            )
+            for order, source_id, name, minutes, _ in rows
+        ]
+        return OrderPage(orders=orders, page=page, page_size=size, total=total)
+    total = (
+        int(
+            await db.scalar(select(func.count()).select_from(Order).where(Order.user_id == owner))
+            or 0
+        )
+        if offset > 0
+        else 0
+    )
+    return OrderPage(orders=[], page=page, page_size=size, total=total)
 
 
 async def _tracking(db: AsyncSession, order: Order) -> Tracking:
@@ -114,7 +197,8 @@ async def track(db: AsyncSession, owner: UUID, order_id: UUID) -> Tracking:
 
 async def details(db: AsyncSession, owner: UUID, order_id: UUID) -> Details:
     order = await owned(db, owner, order_id)
-    current = await _tracking(db, order)
+    summary, confirmation = await _summary_and_confirmation(db, order.user_id, order.id)
+    current = Tracking(**summary.model_dump(), history=await history(db, order.user_id, order.id))
     rows = await db.execute(
         select(OrderItem, Dish.source_id)
         .join(Dish, Dish.id == OrderItem.dish_id)
@@ -136,12 +220,6 @@ async def details(db: AsyncSession, owner: UUID, order_id: UUID) -> Details:
     # v0.6.0 stores canonical JSON. Earlier fixtures can have only an unstructured line.
     address = order.delivery_address_snapshot
     destination = Destination.model_validate_json(address) if address.startswith("{") else None
-    confirmation = await db.scalar(
-        select(CheckoutConfirmation).where(
-            CheckoutConfirmation.id == order.confirmation_id,
-            CheckoutConfirmation.user_id == owner,
-        )
-    )
     certificate: SafetyCertificate | None = None
     # A group review stores member-specific checks, not one diner's diet and budget.
     # Do not infer personal guarantees from missing or historical terms.

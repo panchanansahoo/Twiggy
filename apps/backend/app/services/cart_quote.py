@@ -41,6 +41,8 @@ async def quote(
     version: int,
     evaluation: bool,
     instant: datetime,
+    *,
+    venue_open: dict[UUID, bool] | None = None,
 ) -> Quote:
     cart, user = basket.cart, basket.user
     issues: list[Code] = []
@@ -79,7 +81,11 @@ async def quote(
     if venue:
         if venue.city_id != user.city.id:
             issues.insert(0, Code.RESTAURANT_CONFLICT)
-        elif not await is_open(db, venue, instant):
+        elif not (
+            venue_open[venue.id]
+            if venue_open is not None and venue.id in venue_open
+            else await is_open(db, venue, instant)
+        ):
             issues.insert(0, Code.RESTAURANT_CLOSED)
         else:
             travel = estimate_travel(

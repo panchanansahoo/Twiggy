@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -60,12 +61,12 @@ export function Access({ signup = false }: { signup?: boolean }) {
     setError("");
     const data = new FormData(e.currentTarget);
     try {
-      await api(
+      const res = await api<{ ok: boolean; profile?: Profile }>(
         signup ? "auth/signup" : "auth/login",
         "POST",
         Object.fromEntries(data),
       );
-      const user = await api<Profile>("session");
+      const user = res.profile ?? (await api<Profile>("session"));
       changeUser(user);
       router.replace(signup ? "/onboarding" : "/");
     } catch (err) {
@@ -75,7 +76,15 @@ export function Access({ signup = false }: { signup?: boolean }) {
   }
   return (
     <main className="access wrap">
-      <div aria-hidden className="access-image" />
+      <div aria-hidden className="access-image">
+        <Image
+          src="/feast.webp"
+          alt=""
+          fill
+          sizes="(max-width: 767px) 0px, 44vw"
+          className="access-photo-img"
+        />
+      </div>
       <div className="access-panel">
         <div className="brand-icon">
           <Spark size={30} />

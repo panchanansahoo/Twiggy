@@ -60,7 +60,7 @@ async function handle(req: NextRequest, context: Context) {
       const access = guest ? credentials.token : credentials.access_token;
       if (typeof access !== "string") return fail(502);
       let payload: Record<string, unknown> = { ok: true };
-      if (guest) {
+      if (guest || path === "auth/login" || path === "auth/signup") {
         try {
           const profileRes = await fetch(
             (process.env.TWIGGY_INTERNAL_URL || apiBase) + "/api/profile",

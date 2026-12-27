@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState, useRef, type FormEvent } from "react";
+import { useEffect, useMemo, useState, useRef, useSyncExternalStore, type FormEvent } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -44,11 +45,17 @@ function Hero() {
   }
   return (
     <section className="hero">
-      <div
-        className="hero-photo"
-        role="img"
-        aria-label="Biryani, paneer curry and naan"
-      />
+      <div className="hero-photo">
+        <Image
+          src="/feast.webp"
+          alt="Biryani, paneer curry and naan"
+          fill
+          preload
+          fetchPriority="high"
+          sizes="(max-width: 767px) 44vw, 54vw"
+          className="hero-photo-img"
+        />
+      </div>
       <div className="hero-copy">
         <h1>
           What are you
@@ -161,16 +168,14 @@ function Cuisines({
 function Restaurant({
   r,
   variant,
-  onChange,
+  isSaved,
+  onToggle,
 }: {
   r: Venue;
   variant: number;
-  onChange: () => void;
+  isSaved: boolean;
+  onToggle: (id: string) => void;
 }) {
-  const { profile } = useShop();
-  const [saved, save] = useState(false);
-  const [userKey, setKey] = useState("");
-  const key = "twiggy:favourite:" + profile?.id + ":" + r.id;
   const [dish] = r.matching_dishes;
   const eta = r.min_eta_minutes ?? dish?.eta_minutes ?? null;
   const minPrice =
@@ -179,15 +184,7 @@ function Restaurant({
       ? Math.min(...r.matching_dishes.map((d) => d.price_paise))
       : null);
   return (
-    <article
-      className="venue"
-      ref={(el) => {
-        if (el && userKey !== key) {
-          save(localStorage.getItem(key) === "1");
-          setKey(key);
-        }
-      }}
-    >
+    <article className="venue">
       <Link href={"/restaurants/" + r.id}>
         <div className="cover">
           <Food cuisine={r.cuisine} variant={variant} />
@@ -217,15 +214,10 @@ function Restaurant({
       <button
         className="heart"
         aria-label={"Save " + r.name}
-        aria-pressed={saved}
-        onClick={() => {
-          if (saved) localStorage.removeItem(key);
-          else localStorage.setItem(key, "1");
-          save(!saved);
-          onChange();
-        }}
+        aria-pressed={isSaved}
+        onClick={() => onToggle(r.id)}
       >
-        <Heart size={18} fill={saved ? "currentColor" : "none"} />
+        <Heart size={18} fill={isSaved ? "currentColor" : "none"} />
       </button>
     </article>
   );
@@ -268,8 +260,41 @@ export function Discovery({
   const [page, setPage] = useState(1);
   const [dialog, open] = useState(false);
   const [saved, showSaved] = useState(false);
-  const [, refreshSaved] = useState(0);
+  const [favVersion, bumpFav] = useState(0);
   const section = useRef<HTMLElement>(null);
+  const hydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+  const favourites = useMemo(() => {
+    void favVersion;
+    const next = new Set<string>();
+    if (!hydrated || !profile?.id) return next;
+    const prefix = "twiggy:favourite:" + profile.id + ":";
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(prefix) && localStorage.getItem(k) === "1") {
+          next.add(k.slice(prefix.length));
+        }
+      }
+    } catch {
+      // Ignore storage access errors in restricted browser modes.
+    }
+    return next;
+  }, [hydrated, profile?.id, favVersion]);
+  function toggleFavourite(id: string) {
+    if (!profile?.id) return;
+    const key = "twiggy:favourite:" + profile.id + ":" + id;
+    try {
+      if (favourites.has(id)) localStorage.removeItem(key);
+      else localStorage.setItem(key, "1");
+    } catch {
+      // Ignore storage access errors in restricted browser modes.
+    }
+    bumpFav((n) => n + 1);
+  }
   useEffect(() => {
     if (home) return;
     const params = new URLSearchParams(window.location.search);
@@ -302,11 +327,9 @@ export function Discovery({
     enabled: !!profile,
   });
   const venues = result.data?.restaurants.filter(
-    (r) =>
-      !saved ||
-      localStorage.getItem("twiggy:favourite:" + profile?.id + ":" + r.id) ===
-        "1",
+    (r) => !saved || favourites.has(r.id),
   );
+  const seenCuisines = new Map<string, number>();
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setPage(1);
@@ -451,17 +474,19 @@ export function Discovery({
           </div>
         ) : (
           <div className="restaurant-grid">
-            {venues.map((r, i) => (
-              <Restaurant
-                onChange={() => refreshSaved((n) => n + 1)}
-                key={r.id}
-                r={r}
-                variant={
-                  venues.slice(0, i).filter((v) => v.cuisine === r.cuisine)
-                    .length
-                }
-              />
-            ))}
+            {venues.map((r) => {
+              const variant = seenCuisines.get(r.cuisine) ?? 0;
+              seenCuisines.set(r.cuisine, variant + 1);
+              return (
+                <Restaurant
+                  isSaved={favourites.has(r.id)}
+                  onToggle={toggleFavourite}
+                  key={r.id}
+                  r={r}
+                  variant={variant}
+                />
+              );
+            })}
           </div>
         )}
         {(result.data?.total_pages ?? 0) > 1 && (

@@ -244,14 +244,16 @@ class Discovery:
         rejected: Counter[ReasonCode],
         *,
         menu: bool,
+        view: RestaurantView | None = None,
     ) -> RestaurantMatch:
-        view = venue_view(
-            venue,
-            user,
-            self.speed,
-            road_factor=self.road_factor,
-            buffer_minutes=self.buffer_minutes,
-        )
+        if view is None:
+            view = venue_view(
+                venue,
+                user,
+                self.speed,
+                road_factor=self.road_factor,
+                buffer_minutes=self.buffer_minutes,
+            )
         matches: list[DishView] = []
         reason = venue_rejection(venue, filters, menu)
         if reason:
@@ -266,28 +268,79 @@ class Discovery:
         rank_dishes(matches, filters.sort)
         etas = [d.eta_minutes for d in matches if d.eta_minutes is not None]
         return RestaurantMatch(
-            **view.model_dump(),
+            id=view.id,
+            name=view.name,
+            city=view.city,
+            cuisine=view.cuisine,
+            rating=view.rating,
+            price_band=view.price_band,
+            lat=view.lat,
+            lng=view.lng,
+            timezone=view.timezone,
+            open_hours=view.open_hours,
+            available=view.available,
+            is_open=view.is_open,
+            travel_minutes=view.travel_minutes,
+            distance_km=view.distance_km,
+            location_status=view.location_status,
             matching_dishes=matches,
             min_price_paise=min((d.price_paise for d in matches), default=None),
             min_eta_minutes=min(etas) if etas else None,
         )
 
     def _count_matches(
-        self, user: Customer, venues: list[Venue], filters: SearchFilters, *, menu: bool
+        self,
+        user: Customer,
+        venues: list[Venue],
+        filters: SearchFilters,
+        *,
+        menu: bool,
+        views: dict[UUID, RestaurantView] | None = None,
     ) -> list[Venue]:
-        dummy: Counter[ReasonCode] = Counter()
-        return [
-            v for v in venues if self._filter(user, v, filters, dummy, menu=menu).matching_dishes
-        ]
+        matched: list[Venue] = []
+        for venue in venues:
+            if venue_rejection(venue, filters, menu) is not None:
+                continue
+            view = (
+                views[venue.restaurant.id]
+                if views is not None and venue.restaurant.id in views
+                else venue_view(
+                    venue,
+                    user,
+                    self.speed,
+                    road_factor=self.road_factor,
+                    buffer_minutes=self.buffer_minutes,
+                )
+            )
+            if any(rejection(item, view, user, filters, menu) is None for item in venue.items):
+                matched.append(venue)
+        return matched
 
     def _safe_relaxations(
-        self, user: Customer, venues: list[Venue], f: SearchFilters, *, menu: bool
+        self,
+        user: Customer,
+        venues: list[Venue],
+        f: SearchFilters,
+        *,
+        menu: bool,
+        views: dict[UUID, RestaurantView] | None = None,
     ) -> list[Relaxation]:
         """Compute counterfactual matches without EVER relaxing diet, allergens or profile cap."""
+        if views is None:
+            views = {
+                v.restaurant.id: venue_view(
+                    v,
+                    user,
+                    self.speed,
+                    road_factor=self.road_factor,
+                    buffer_minutes=self.buffer_minutes,
+                )
+                for v in venues
+            }
         suggestions: list[Relaxation] = []
         if f.open_now is True:
             relaxed = f.model_copy(update={"open_now": None})
-            matched = self._count_matches(user, venues, relaxed, menu=menu)
+            matched = self._count_matches(user, venues, relaxed, menu=menu, views=views)
             if matched:
                 earliest = min(v.restaurant.opens_at for v in matched)
                 label = (
@@ -312,7 +365,7 @@ class Discovery:
                     continue
                 relaxed = f.model_copy(update={"max_price": candidate})
                 relaxed.__dict__.pop("max_paise", None)
-                matched = self._count_matches(user, venues, relaxed, menu=menu)
+                matched = self._count_matches(user, venues, relaxed, menu=menu, views=views)
                 if matched:
                     suggestions.append(
                         Relaxation(
@@ -327,7 +380,7 @@ class Discovery:
             for delta in (10, 20, 30):
                 candidate = f.max_eta + delta
                 relaxed = f.model_copy(update={"max_eta": candidate})
-                matched = self._count_matches(user, venues, relaxed, menu=menu)
+                matched = self._count_matches(user, venues, relaxed, menu=menu, views=views)
                 if matched:
                     suggestions.append(
                         Relaxation(
@@ -350,7 +403,7 @@ class Discovery:
                     "max_spice_level": None,
                 }
             )
-            matched = self._count_matches(user, venues, relaxed, menu=menu)
+            matched = self._count_matches(user, venues, relaxed, menu=menu, views=views)
             if matched:
                 suggestions.append(
                     Relaxation(
@@ -362,7 +415,7 @@ class Discovery:
                 )
         if f.min_rating is not None or f.min_dish_rating is not None:
             relaxed = f.model_copy(update={"min_rating": None, "min_dish_rating": None})
-            matched = self._count_matches(user, venues, relaxed, menu=menu)
+            matched = self._count_matches(user, venues, relaxed, menu=menu, views=views)
             if matched:
                 suggestions.append(
                     Relaxation(
@@ -378,6 +431,7 @@ class Discovery:
         user, venues = await self._load()
         rejected: Counter[ReasonCode] = Counter()
         results: list[RestaurantMatch] = []
+        views: dict[UUID, RestaurantView] = {}
         city_ok = await self._city_matches(user, f)
         if not city_ok:
             rejected["CITY_MISMATCH"] += 1
@@ -385,12 +439,20 @@ class Discovery:
             rejected["NO_RESTAURANT_MATCH"] += 1
         else:
             for venue in venues:
-                result = self._filter(user, venue, f, rejected, menu=False)
+                view = venue_view(
+                    venue,
+                    user,
+                    self.speed,
+                    road_factor=self.road_factor,
+                    buffer_minutes=self.buffer_minutes,
+                )
+                views[venue.restaurant.id] = view
+                result = self._filter(user, venue, f, rejected, menu=False, view=view)
                 if result.matching_dishes:
                     results.append(result)
         rank_restaurants(results, f.sort)
         relaxations = (
-            self._safe_relaxations(user, venues, f, menu=False)
+            self._safe_relaxations(user, venues, f, menu=False, views=views)
             if not results and city_ok and venues
             else []
         )
@@ -421,7 +483,11 @@ class Discovery:
             )
             dishes = []
         relaxations = (
-            self._safe_relaxations(user, venues, f, menu=True) if not dishes and city_ok else []
+            self._safe_relaxations(
+                user, venues, f, menu=True, views={venues[0].restaurant.id: view}
+            )
+            if not dishes and city_ok
+            else []
         )
         page = page_info(len(dishes), f, rejected, relaxations)
         return MenuPage(**page.model_dump(), restaurant=view, dishes=dishes[window(f, offset)])

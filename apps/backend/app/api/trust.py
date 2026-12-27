@@ -33,6 +33,27 @@ INJECTION_MARKERS = (
 )
 
 SAFETY_MANIFEST = Path(__file__).resolve().parents[4] / "evals" / "safety_cases.json"
+_safety_cache: tuple[tuple[int, int], tuple[int | None, int | None]] | None = None
+
+
+def _read_safety_counts() -> tuple[int | None, int | None]:
+    global _safety_cache
+    try:
+        stat = SAFETY_MANIFEST.stat()
+    except OSError:
+        return None, None
+    key = (stat.st_mtime_ns, stat.st_size)
+    if _safety_cache is not None and _safety_cache[0] == key:
+        return _safety_cache[1]
+    result: tuple[int | None, int | None] = (None, None)
+    try:
+        cases = json.loads(SAFETY_MANIFEST.read_text("utf-8")).get("cases", [])
+        if isinstance(cases, list) and cases and all(isinstance(c, dict) for c in cases):
+            result = (len(cases), sum(1 for c in cases if c.get("status") == "PASS"))
+    except (OSError, ValueError):
+        return None, None
+    _safety_cache = (key, result)
+    return result
 
 
 class Summary(BaseModel):
@@ -90,36 +111,32 @@ class EvaluateResponse(BaseModel):
 @router.get("/summary")
 async def trust_summary(db: Session) -> Summary:
     now = datetime.now(UTC)
-    cities = int(await db.scalar(select(func.count()).select_from(City)) or 0)
-    restaurants = int(await db.scalar(select(func.count()).select_from(Restaurant)) or 0)
-    dishes = int(await db.scalar(select(func.count()).select_from(Dish)) or 0)
-    open_now = int(
-        await db.scalar(
-            select(func.count())
-            .select_from(Restaurant)
-            .join(City)
-            .where(
-                func.twiggy_is_open(
-                    Restaurant.is_open,
-                    Restaurant.opens_at,
-                    Restaurant.closes_at,
-                    City.timezone,
-                    now,
-                ).is_(True)
-            )
+    counts_stmt = select(
+        select(func.count()).select_from(City).scalar_subquery(),
+        select(func.count()).select_from(Restaurant).scalar_subquery(),
+        select(func.count()).select_from(Dish).scalar_subquery(),
+        select(func.count())
+        .select_from(Restaurant)
+        .join(City)
+        .where(
+            func.twiggy_is_open(
+                Restaurant.is_open,
+                Restaurant.opens_at,
+                Restaurant.closes_at,
+                City.timezone,
+                now,
+            ).is_(True)
         )
-        or 0
+        .scalar_subquery(),
     )
-    total_cases: int | None = None
-    passed_cases: int | None = None
-    if SAFETY_MANIFEST.is_file():
-        try:
-            cases = json.loads(SAFETY_MANIFEST.read_text("utf-8")).get("cases", [])
-            if isinstance(cases, list) and cases and all(isinstance(c, dict) for c in cases):
-                total_cases = len(cases)
-                passed_cases = sum(1 for c in cases if c.get("status") == "PASS")
-        except (OSError, ValueError):
-            pass
+    cities_n, restaurants_n, dishes_n, open_now_n = (await db.execute(counts_stmt)).one()
+    cities, restaurants, dishes, open_now = (
+        int(cities_n or 0),
+        int(restaurants_n or 0),
+        int(dishes_n or 0),
+        int(open_now_n or 0),
+    )
+    total_cases, passed_cases = _read_safety_counts()
     return Summary(
         cities=cities,
         restaurants=restaurants,

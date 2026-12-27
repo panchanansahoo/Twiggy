@@ -6,6 +6,7 @@ const config: NextConfig = {
   experimental: { agentUpgrade: false },
   devIndicators: false,
   poweredByHeader: false,
+  images: { formats: ["image/avif", "image/webp"] },
   async headers() {
     return [{
       source: "/:path*",

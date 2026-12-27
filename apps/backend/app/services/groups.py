@@ -32,7 +32,7 @@ from app.models.group import (
     GroupOrder,
 )
 from app.models.identity import Address, UserProfile
-from app.repositories.discovery import Customer, Item, read_customer
+from app.repositories.discovery import Customer, Item, read_customers
 from app.schemas.cart import CartRestaurant
 from app.schemas.groups import (
     GroupCreate,
@@ -126,42 +126,84 @@ async def _load_customers(
             .with_for_update(read=True)
             .execution_options(populate_existing=True)
         )
-    result: dict[UUID, Customer] = {}
-    for uid in ordered:
-        result[uid] = await read_customer(db, uid)
-    return result
+    return await read_customers(db, ordered)
 
 
 async def _load_catalog(
-    db: AsyncSession, dish_ids: set[UUID], venue_id: UUID | None, *, lock: bool = False
-) -> tuple[dict[UUID, Item], Restaurant | None]:
+    db: AsyncSession,
+    dish_ids: set[UUID],
+    venue_id: UUID | None,
+    *,
+    instant: datetime,
+    lock: bool = False,
+) -> tuple[dict[UUID, Item], Restaurant | None, bool | None]:
     if not dish_ids and venue_id is None:
-        return {}, None
+        return {}, None, None
     if lock:
         await db.execute(text("LOCK TABLE source_files IN SHARE MODE"))
-    venue = None
+    venue: Restaurant | None = None
+    venue_open: bool | None = None
     if venue_id is not None:
-        vstmt = select(Restaurant).where(Restaurant.id == venue_id)
         if lock:
-            vstmt = vstmt.with_for_update(read=True).execution_options(populate_existing=True)
-        venue = await db.scalar(vstmt)
+            vstmt = (
+                select(Restaurant)
+                .where(Restaurant.id == venue_id)
+                .with_for_update(read=True)
+                .execution_options(populate_existing=True)
+            )
+            venue = await db.scalar(vstmt)
+        else:
+            opened = func.twiggy_is_open(
+                Restaurant.is_open,
+                Restaurant.opens_at,
+                Restaurant.closes_at,
+                City.timezone,
+                instant,
+            )
+            vrow = (
+                await db.execute(
+                    select(Restaurant, opened)
+                    .join(City, City.id == Restaurant.city_id)
+                    .where(Restaurant.id == venue_id)
+                )
+            ).first()
+            if vrow is not None:
+                venue, is_active = vrow
+                venue_open = bool(is_active)
     if not dish_ids:
-        return {}, venue
-    dstmt = select(Dish).where(Dish.id.in_(dish_ids)).order_by(Dish.id)
-    if lock:
-        dstmt = dstmt.with_for_update(read=True).execution_options(populate_existing=True)
+        return {}, venue, venue_open
+    if not lock:
+        allergen_subq = func.array(
+            select(Allergen.code)
+            .select_from(DishAllergen)
+            .join(Allergen, Allergen.id == DishAllergen.allergen_id)
+            .where(DishAllergen.dish_id == Dish.id)
+            .scalar_subquery()
+        )
+        drows = (
+            await db.execute(
+                select(Dish, allergen_subq).where(Dish.id.in_(dish_ids)).order_by(Dish.id)
+            )
+        ).all()
+        return {d.id: Item(d, frozenset(codes or ())) for d, codes in drows}, venue, venue_open
+    dstmt = (
+        select(Dish)
+        .where(Dish.id.in_(dish_ids))
+        .order_by(Dish.id)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    )
     dishes = list((await db.scalars(dstmt)).all())
     tags: dict[UUID, set[str]] = {d.id: set() for d in dishes}
     astmt = (
         select(DishAllergen.dish_id, Allergen.code)
         .join(Allergen)
         .where(DishAllergen.dish_id.in_(tags.keys()))
+        .with_for_update(read=True)
     )
-    if lock:
-        astmt = astmt.with_for_update(read=True)
     for did, tag in await db.execute(astmt):
         tags[did].add(tag)
-    return {d.id: Item(d, frozenset(tags[d.id])) for d in dishes}, venue
+    return {d.id: Item(d, frozenset(tags[d.id])) for d in dishes}, venue, venue_open
 
 
 async def _evaluate(
@@ -187,8 +229,14 @@ async def _evaluate(
         items = list((await db.scalars(istmt)).all())
     customers = await _load_customers(db, [m.user_id for m in members], for_update=lock)
     dish_ids = {line.dish_id for line in items}
-    catalog_items, venue = await _load_catalog(db, dish_ids, group.restaurant_id, lock=lock)
-    city_name = (await db.scalar(select(City.name).where(City.id == group.city_id))) or ""
+    catalog_items, venue, venue_open = await _load_catalog(
+        db, dish_ids, group.restaurant_id, instant=instant, lock=lock
+    )
+    me_customer = customers.get(me.user_id)
+    if me_customer is not None and me_customer.city.id == group.city_id:
+        city_name = me_customer.city.name
+    else:
+        city_name = (await db.scalar(select(City.name).where(City.id == group.city_id))) or ""
 
     member_by_id = {m.id: m for m in members}
     subtotals: dict[UUID, int] = defaultdict(int)
@@ -282,7 +330,7 @@ async def _evaluate(
     if venue:
         if venue.city_id != group.city_id:
             issues.insert(0, Code.RESTAURANT_CONFLICT)
-        elif not await is_open(db, venue, instant):
+        elif not (venue_open if venue_open is not None else await is_open(db, venue, instant)):
             issues.insert(0, Code.RESTAURANT_CLOSED)
         else:
             host_customer = customers[group.host_user_id]
@@ -445,10 +493,33 @@ async def create_group(
 async def list_groups(
     db: AsyncSession, config: Settings, principal: Principal
 ) -> list[GroupSummary]:
+    member_count_subq = (
+        select(func.count())
+        .select_from(GroupMember)
+        .where(GroupMember.group_id == GroupOrder.id, GroupMember.status == "active")
+        .correlate(GroupOrder)
+        .scalar_subquery()
+    )
+    subtotal_subq = (
+        select(func.coalesce(func.sum(Dish.price_paise * GroupCartItem.quantity), 0))
+        .select_from(GroupCartItem)
+        .join(Dish, Dish.id == GroupCartItem.dish_id)
+        .where(GroupCartItem.group_id == GroupOrder.id)
+        .correlate(GroupOrder)
+        .scalar_subquery()
+    )
     rows = (
         await db.execute(
-            select(GroupOrder, GroupMember.role)
+            select(
+                GroupOrder,
+                GroupMember.role,
+                Restaurant.source_id,
+                Restaurant.name,
+                member_count_subq,
+                subtotal_subq,
+            )
             .join(GroupMember, GroupMember.group_id == GroupOrder.id)
+            .outerjoin(Restaurant, Restaurant.id == GroupOrder.restaurant_id)
             .where(
                 GroupMember.user_id == principal.user_id,
                 GroupMember.status == "active",
@@ -458,28 +529,9 @@ async def list_groups(
         )
     ).all()
     summaries: list[GroupSummary] = []
-    for group, role in rows:
-        member_count = (
-            await db.scalar(
-                select(func.count())
-                .select_from(GroupMember)
-                .where(GroupMember.group_id == group.id, GroupMember.status == "active")
-            )
-            or 0
-        )
-        items = (
-            await db.execute(
-                select(Dish.price_paise, GroupCartItem.quantity)
-                .join(Dish, Dish.id == GroupCartItem.dish_id)
-                .where(GroupCartItem.group_id == group.id)
-            )
-        ).all()
-        totals = amounts(((p, q) for p, q in items), config.delivery_fee_paise)
-        venue = (
-            await db.scalar(select(Restaurant).where(Restaurant.id == group.restaurant_id))
-            if group.restaurant_id
-            else None
-        )
+    for group, role, venue_id, venue_name, member_count, subtotal in rows:
+        sub = int(subtotal or 0)
+        total = sub + (config.delivery_fee_paise if sub else 0)
         summaries.append(
             GroupSummary(
                 group_id=group.id,
@@ -487,10 +539,10 @@ async def list_groups(
                 status=cast(Literal["open", "locked", "ordered", "closed"], group.status),
                 role=cast(Literal["host", "participant"], role),
                 version=group.version,
-                restaurant=CartRestaurant(id=venue.source_id, name=venue.name) if venue else None,
-                member_count=member_count,
-                total_paise=totals.total,
-                total=rupees(totals.total),
+                restaurant=CartRestaurant(id=venue_id, name=venue_name) if venue_id else None,
+                member_count=int(member_count or 0),
+                total_paise=total,
+                total=rupees(total),
                 placed_order_id=group.placed_order_id,
                 created_at=group.created_at,
             )

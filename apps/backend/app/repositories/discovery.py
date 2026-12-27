@@ -22,6 +22,7 @@ class Customer:
     lat: Decimal | None
     lng: Decimal | None
     allergens: frozenset[str]
+    address_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -39,9 +40,24 @@ class Venue:
 
 
 async def read_customer(db: AsyncSession, owner: UUID) -> Customer:
-    # Read restrictions and the matching default address together, without PII.
+    return (await read_customers(db, [owner]))[owner]
+
+
+async def read_customers(db: AsyncSession, owners: list[UUID]) -> dict[UUID, Customer]:
+    if not owners:
+        return {}
+    # Read restrictions and matching default addresses together, without PII.
     stmt = (
-        select(City, Diet.code, UserProfile.budget_paise, Address.lat, Address.lng, Allergen.code)
+        select(
+            UserProfile.user_id,
+            City,
+            Diet.code,
+            UserProfile.budget_paise,
+            Address.id,
+            Address.lat,
+            Address.lng,
+            Allergen.code,
+        )
         .select_from(UserProfile)
         .join(City)
         .join(Diet)
@@ -55,23 +71,74 @@ async def read_customer(db: AsyncSession, owner: UUID) -> Customer:
         )
         .outerjoin(UserAllergen, UserAllergen.user_id == UserProfile.user_id)
         .outerjoin(Allergen, Allergen.id == UserAllergen.allergen_id)
-        .where(UserProfile.user_id == owner)
+        .where(UserProfile.user_id.in_(owners))
     )
     rows = (await db.execute(stmt)).all()
-    city, diet, budget, lat, lng, _ = rows[0]
-    return Customer(city, diet, budget, lat, lng, frozenset(row[5] for row in rows if row[5]))
+    grouped: dict[
+        UUID, tuple[City, str, int | None, UUID | None, Decimal | None, Decimal | None, set[str]]
+    ] = {}
+    for uid, city, diet, budget, address_id, lat, lng, allergen in rows:
+        entry = grouped.get(uid)
+        if entry is None:
+            grouped[uid] = (
+                city,
+                diet,
+                budget,
+                address_id,
+                lat,
+                lng,
+                {allergen} if allergen else set(),
+            )
+        elif allergen:
+            entry[6].add(allergen)
+    return {
+        uid: Customer(city, diet, budget, lat, lng, frozenset(tags), address_id)
+        for uid, (city, diet, budget, address_id, lat, lng, tags) in grouped.items()
+    }
 
 
 async def search_customer(db: AsyncSession, owner: UUID) -> Customer:
-    user = await read_customer(db, owner)
-    cart = await db.scalar(select(Cart).where(Cart.user_id == owner, Cart.status == "active"))
-    if cart is None:
+    # Combine profile, default address, allergens, and active cart restrictions into one round-trip.
+    stmt = (
+        select(
+            City,
+            Diet.code,
+            UserProfile.budget_paise,
+            Address.id,
+            Address.lat,
+            Address.lng,
+            Allergen.code,
+            Cart.extra_diet,
+            Cart.extra_allergens,
+            Cart.spend_limit_paise,
+        )
+        .select_from(UserProfile)
+        .join(City)
+        .join(Diet)
+        .outerjoin(
+            Address,
+            and_(
+                Address.user_id == UserProfile.user_id,
+                Address.city_id == City.id,
+                Address.is_default,
+            ),
+        )
+        .outerjoin(UserAllergen, UserAllergen.user_id == UserProfile.user_id)
+        .outerjoin(Allergen, Allergen.id == UserAllergen.allergen_id)
+        .outerjoin(Cart, and_(Cart.user_id == UserProfile.user_id, Cart.status == "active"))
+        .where(UserProfile.user_id == owner)
+    )
+    rows = (await db.execute(stmt)).all()
+    city, diet, budget, address_id, lat, lng, _, extra_diet, extra_allergens, spend_limit = rows[0]
+    tags = frozenset(row[6] for row in rows if row[6])
+    user = Customer(city, diet, budget, lat, lng, tags, address_id)
+    if extra_diet is None and extra_allergens is None and spend_limit is None:
         return user
-    limits = [v for v in (user.budget_paise, cart.spend_limit_paise) if v is not None]
+    limits = [v for v in (user.budget_paise, spend_limit) if v is not None]
     return replace(
         user,
-        diet=strictest(user.diet, cart.extra_diet),
-        allergens=user.allergens.union(cart.extra_allergens),
+        diet=strictest(user.diet, extra_diet),
+        allergens=user.allergens.union(extra_allergens or ()),
         budget_paise=min(limits, default=None),
     )
 
@@ -89,25 +156,38 @@ async def read_catalog(
     restaurant_id: str | None = None,
     dish_id: str | None = None,
 ) -> list[Venue]:
-    # The shared database function also guards order insertion. Group tags before
-    # filtering, so excluding a single tag removes the entire dish.
+    # Evaluate twiggy_is_open once per venue inside a materialized CTE and aggregate
+    # allergen codes via PK index lookup per dish (avoids full Sort/GroupAggregate).
     opened = func.twiggy_is_open(
         Restaurant.is_open, Restaurant.opens_at, Restaurant.closes_at, City.timezone, instant
     )
-    tags = func.array_agg(Allergen.code).filter(Allergen.id.is_not(None))
-    stmt = (
-        select(Restaurant, Cuisine.name, opened, Dish, tags)
+    venue_stmt = (
+        select(
+            Restaurant.id.label("venue_id"),
+            Cuisine.name.label("cuisine_name"),
+            opened.label("is_active"),
+        )
         .select_from(Restaurant)
         .join(City)
         .join(Cuisine)
-        .outerjoin(Dish, Dish.restaurant_id == Restaurant.id)
-        .outerjoin(DishAllergen, DishAllergen.dish_id == Dish.id)
-        .outerjoin(Allergen, Allergen.id == DishAllergen.allergen_id)
         .where(Restaurant.city_id == city_id)
-        .group_by(Restaurant.id, Cuisine.name, City.timezone, Dish.id)
     )
     if restaurant_id is not None:
-        stmt = stmt.where(Restaurant.source_id == restaurant_id)
+        venue_stmt = venue_stmt.where(Restaurant.source_id == restaurant_id)
+    city_venues = venue_stmt.cte("city_venues").prefix_with("MATERIALIZED")
+    allergen_subq = func.array(
+        select(Allergen.code)
+        .select_from(DishAllergen)
+        .join(Allergen, Allergen.id == DishAllergen.allergen_id)
+        .where(DishAllergen.dish_id == Dish.id)
+        .scalar_subquery()
+    )
+    stmt = (
+        select(Restaurant, city_venues.c.cuisine_name, city_venues.c.is_active, Dish, allergen_subq)
+        .select_from(city_venues)
+        .join(Restaurant, Restaurant.id == city_venues.c.venue_id)
+        .outerjoin(Dish, Dish.restaurant_id == Restaurant.id)
+    )
     if dish_id is not None:
         stmt = stmt.where(Dish.source_id == dish_id)
     venues: dict[UUID, Venue] = {}
