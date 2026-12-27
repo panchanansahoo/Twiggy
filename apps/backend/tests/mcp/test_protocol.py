@@ -388,3 +388,29 @@ async def test_turn_scoped_mcp_client_reuses_and_recovers(url: str) -> None:
         assert not recovered.isError and client._session is not None
         assert client._session[1] is not worker_one
     assert client._session is None
+
+
+async def test_turn_scoped_mcp_client_asgi_transport(api: FastAPI) -> None:
+    from pydantic import SecretStr
+
+    from app.agent.mcp_client import MCPClient
+
+    async with api.router.lifespan_context(api):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=api, client=("127.0.0.1", 0)),
+            base_url="http://127.0.0.1:8000",
+            trust_env=False,
+        ) as http:
+            issued = await http.post(
+                "/api/eval/token",
+                json={"city": "Bengaluru", "diet": "veg", "allergens": [], "budget": 3000},
+            )
+            assert issued.status_code == 200
+            bearer = "Bearer " + str(issued.json()["token"])
+        client = MCPClient(8000, SecretStr(bearer), 5, asgi_app=api)
+        async with client:
+            first = await client.invoke("view_cart", {})
+            assert not first.isError
+            second = await client.invoke("search_restaurants", {"limit": 1})
+            assert not second.isError
+        assert client._session is None

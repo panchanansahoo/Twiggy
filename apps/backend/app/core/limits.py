@@ -35,6 +35,9 @@ async def limit_requests(request: Request, call_next: RequestResponseEndpoint) -
     elif path == "/api/eval/token":
         category = path
         limit = settings.eval_limit_per_minute
+    elif path in ("/api/chat", "/api/chat/stream"):
+        category = "chat"
+        limit = settings.chat_limit_per_minute
 
     host = request.client.host if request.client else "unknown"
     key = hmac.digest(

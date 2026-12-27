@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     genie_tool_limit: int = Field(default=6, ge=1, le=12)
     genie_timeout_seconds: float = Field(default=8, ge=0.1, le=20)
     genie_mcp_port: int = Field(default=8000, ge=1, le=65535)
+    chat_limit_per_minute: int = Field(default=120, gt=0)
     api_limit_per_minute: int = Field(default=300, gt=0)
     mcp_allowed_hosts: tuple[str, ...] = (
         "localhost",

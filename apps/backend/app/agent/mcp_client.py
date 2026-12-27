@@ -11,17 +11,43 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
 from pydantic import SecretStr
+from starlette.types import ASGIApp
 
 _Request = tuple[str, dict[str, Any], asyncio.Future[CallToolResult]]
 
 
 class MCPClient:
-    def __init__(self, port: int, authorization: SecretStr, timeout: float):
+    def __init__(
+        self,
+        port: int,
+        authorization: SecretStr,
+        timeout: float,
+        *,
+        asgi_app: ASGIApp | None = None,
+    ):
         self.url = f"http://127.0.0.1:{port}/mcp"
         self.authorization = authorization
         self.timeout = timeout
+        self._asgi_app = asgi_app
         self._active = False
         self._session: tuple[asyncio.Queue[_Request | None], asyncio.Task[None]] | None = None
+
+    def _build_http(self) -> httpx.AsyncClient:
+        headers = {"Authorization": self.authorization.get_secret_value()}
+        if self._asgi_app is not None:
+            return httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self._asgi_app, client=("127.0.0.1", 0)),
+                headers=headers,
+                trust_env=False,
+                follow_redirects=False,
+                timeout=self.timeout,
+            )
+        return httpx.AsyncClient(
+            headers=headers,
+            trust_env=False,
+            follow_redirects=False,
+            timeout=self.timeout,
+        )
 
     async def __aenter__(self) -> Self:
         self._active = True
@@ -57,12 +83,7 @@ class MCPClient:
             await asyncio.gather(worker, return_exceptions=True)
 
     async def _invoke_once(self, name: str, arguments: dict[str, Any]) -> CallToolResult:
-        async with httpx.AsyncClient(
-            headers={"Authorization": self.authorization.get_secret_value()},
-            trust_env=False,
-            follow_redirects=False,
-            timeout=self.timeout,
-        ) as http:
+        async with self._build_http() as http:
             async with streamable_http_client(self.url, http_client=http) as (read, write, _):
                 async with ClientSession(read, write) as session:
                     handshake = await session.initialize()
@@ -76,14 +97,7 @@ class MCPClient:
         current: asyncio.Future[CallToolResult] | None = None
         try:
             async with AsyncExitStack() as stack:
-                http = await stack.enter_async_context(
-                    httpx.AsyncClient(
-                        headers={"Authorization": self.authorization.get_secret_value()},
-                        trust_env=False,
-                        follow_redirects=False,
-                        timeout=self.timeout,
-                    )
-                )
+                http = await stack.enter_async_context(self._build_http())
                 read, write, _ = await stack.enter_async_context(
                     streamable_http_client(self.url, http_client=http)
                 )

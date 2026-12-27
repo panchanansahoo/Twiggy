@@ -85,6 +85,7 @@ async def host(settings, live):
                 update={
                     "app_env": "test",
                     "api_limit_per_minute": 3000,
+                    "chat_limit_per_minute": 3000,
                     "genie_timeout_seconds": 20,
                     "log_level": "WARNING",
                     "order_worker_enabled": False,

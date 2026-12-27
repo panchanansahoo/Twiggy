@@ -328,16 +328,22 @@ async def test_evaluation_token_streamable_http(api: FastAPI, client: AsyncClien
         assert (await client.post("/mcp", json={})).status_code == 401
 
 
-@pytest.mark.parametrize("endpoint", [ISSUE, LOGIN, ROTATE, SIGNUP, PROFILE, "/mcp"])
+@pytest.mark.parametrize(
+    "endpoint",
+    [ISSUE, LOGIN, ROTATE, SIGNUP, PROFILE, "/mcp", "/api/chat", "/api/chat/stream"],
+)
 async def test_limits(api: FastAPI, endpoint: str, monkeypatch: pytest.MonkeyPatch) -> None:
     api.state.settings = api.state.settings.model_copy(
-        update={"eval_limit_per_minute": 1, "auth_limit_per_minute": 1, "api_limit_per_minute": 1}
+        update={
+            "eval_limit_per_minute": 1,
+            "auth_limit_per_minute": 1,
+            "api_limit_per_minute": 1,
+            "chat_limit_per_minute": 1,
+        }
     )
     monkeypatch.setattr("app.core.limits.time", FixedTime)
-    peer = (
-        "192.0.2." + str([ISSUE, LOGIN, ROTATE, SIGNUP, PROFILE, "/mcp"].index(endpoint) + 1),
-        123,
-    )
+    routes = [ISSUE, LOGIN, ROTATE, SIGNUP, PROFILE, "/mcp", "/api/chat", "/api/chat/stream"]
+    peer = ("192.0.2." + str(routes.index(endpoint) + 1), 123)
     async with AsyncClient(
         transport=ASGITransport(app=api, client=peer), base_url="http://127.0.0.1:8000"
     ) as caller:
@@ -348,6 +354,8 @@ async def test_limits(api: FastAPI, endpoint: str, monkeypatch: pytest.MonkeyPat
             method, endpoint, headers={"X-Forwarded-For": "203.0.113.9"}
         )
         assert response.status_code == 429 and response.headers["retry-after"] == "35"
+        if endpoint == "/api/chat":
+            assert (await caller.get("/api/cart")).status_code == 401
         assert (await caller.get("/health")).status_code == 200
 
 

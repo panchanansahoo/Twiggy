@@ -71,6 +71,7 @@ async def _turn(
         app.genie_mcp_port,
         SecretStr(request.headers["authorization"]),
         settings.genie_timeout_seconds,
+        asgi_app=request.app,
     )
     turn = Turn(
         Incoming(user.user_id, row.id, text, body.reply_to, body.input_mode, body.language),
