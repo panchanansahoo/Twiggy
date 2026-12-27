@@ -39,7 +39,7 @@ async def current_cart_read(
 
 Service = Annotated[CartService, Depends(current_cart)]
 ReadService = Annotated[CartService, Depends(current_cart_read)]
-ExpectedVersion = Annotated[int | None, Query(ge=0)]
+ExpectedVersion = Annotated[int | None, Query(ge=0, le=2_147_483_647)]
 
 
 @read_router.get("")

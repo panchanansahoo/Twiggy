@@ -2,12 +2,13 @@
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, SecretStr, model_validator
 
 from app.core.preferences import allergen
+from app.guardrails.budget import MAX_PAISE
 from app.guardrails.errors import Code
 from app.schemas.cart import CartRestaurant
 from app.schemas.identity import Input
@@ -15,6 +16,8 @@ from app.schemas.orders import Destination, Venue
 
 Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
 MAX_BUDGET = 92_233_720_368_547_758
+GroupVersion = Annotated[int, Field(ge=1, le=2_147_483_647, strict=True)]
+GroupAllergen = Annotated[str, Field(max_length=64)]
 
 
 def _clean_allergens(value: list[str]) -> list[str]:
@@ -24,7 +27,7 @@ def _clean_allergens(value: list[str]) -> list[str]:
 class GroupCreate(Input):
     title: str = Field(default="Group order", min_length=1, max_length=120)
     shared_diet: Diet | None = None
-    shared_allergens: list[str] = Field(default_factory=list, max_length=20)
+    shared_allergens: list[GroupAllergen] = Field(default_factory=list, max_length=20)
     order_budget: int | None = Field(default=None, ge=0, le=MAX_BUDGET, strict=True)
 
     @model_validator(mode="after")
@@ -37,9 +40,9 @@ class GroupCreate(Input):
 class GroupUpdate(Input):
     title: str | None = Field(default=None, min_length=1, max_length=120)
     shared_diet: Diet | None = None
-    shared_allergens: list[str] | None = Field(default=None, max_length=20)
+    shared_allergens: list[GroupAllergen] | None = Field(default=None, max_length=20)
     order_budget: int | None = Field(default=None, ge=0, le=MAX_BUDGET, strict=True)
-    expected_version: int | None = Field(default=None, ge=1, strict=True)
+    expected_version: GroupVersion | None = None
 
     @model_validator(mode="after")
     def normalize(self) -> "GroupUpdate":
@@ -55,7 +58,7 @@ class GroupUpdate(Input):
 class GroupRestaurantSelect(Input):
     restaurant_id: str = Field(pattern=r"^R[0-9]{3}$")
     clear_items: bool = False
-    expected_version: int | None = Field(default=None, ge=1, strict=True)
+    expected_version: GroupVersion | None = None
 
 
 class InviteCreate(Input):
@@ -64,33 +67,33 @@ class InviteCreate(Input):
 
 
 class InviteJoin(Input):
-    token: str = Field(min_length=16, max_length=256)
+    token: SecretStr = Field(min_length=16, max_length=256)
 
 
 class GroupItemAdd(Input):
     dish_id: str = Field(pattern=r"^D[0-9]{4}$")
     quantity: int = Field(default=1, ge=1, le=99, strict=True)
-    expected_version: int | None = Field(default=None, ge=1, strict=True)
+    expected_version: GroupVersion | None = None
 
 
 class GroupItemUpdate(Input):
     quantity: int = Field(ge=1, le=99, strict=True)
-    expected_version: int | None = Field(default=None, ge=1, strict=True)
+    expected_version: GroupVersion | None = None
 
 
 class GroupVersionRequest(Input):
-    expected_version: int | None = Field(default=None, ge=1, strict=True)
+    expected_version: GroupVersion | None = None
 
 
 class GroupPreviewRequest(Input):
-    expected_version: int | None = Field(default=None, ge=1, strict=True)
+    expected_version: GroupVersion | None = None
 
 
 class GroupPlacement(Input):
     confirmation_id: SecretStr = Field(min_length=16, max_length=256)
     action: Literal["approve", "decline"] = "approve"
     challenge_id: SecretStr | None = Field(default=None, min_length=16, max_length=256)
-    approved_total_paise: int | None = Field(default=None, ge=1, strict=True)
+    approved_total_paise: int | None = Field(default=None, ge=1, le=MAX_PAISE, strict=True)
 
     @model_validator(mode="after")
     def paired_challenge(self) -> "GroupPlacement":
@@ -209,6 +212,6 @@ class GroupPreview(BaseModel):
     requires_additional_confirmation: bool
     shared_safety: SharedSafetyView
     warnings: list[str]
-    confirmation_id: str
+    confirmation_id: str = Field(repr=False)
     expires_at: datetime
     estimated_delivery_time: datetime

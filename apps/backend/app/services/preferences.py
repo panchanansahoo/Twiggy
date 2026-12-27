@@ -28,6 +28,7 @@ WITH local_orders AS (
  FROM orders o JOIN user_profiles p ON o.user_id=p.user_id
  WHERE o.user_id=:owner AND o.status='delivered'
  AND (p.inference_since IS NULL OR o.created_at > p.inference_since)
+ AND NOT EXISTS (SELECT 1 FROM group_orders g WHERE g.placed_order_id = o.id)
 ), classified AS (
  SELECT *, CASE WHEN hour BETWEEN 5 AND 10 THEN 'breakfast'
                 WHEN hour BETWEEN 11 AND 16 THEN 'lunch'
@@ -153,20 +154,21 @@ async def save(db: AsyncSession, owner: UUID, data: PreferencePatch | None) -> P
 async def history(db: AsyncSession, owner: UUID, query: HistoryQuery) -> History:
     page = await list_orders(db, owner, query.page, query.limit)
     rows = {o.order_id: PastOrder(**o.model_dump(), items=[]) for o in page.orders}
-    for line, source in await db.execute(
-        select(OrderItem, Dish.source_id)
-        .join(Dish, Dish.id == OrderItem.dish_id)
-        .join(Order, Order.id == OrderItem.order_id)
-        .where(Order.user_id == owner, Order.id.in_(rows.keys()))
-        .order_by(OrderItem.id)
-    ):
-        rows[line.order_id].items.append(
-            PurchasedItem(
-                dish_id=source,
-                name=line.dish_name,
-                quantity=line.quantity,
-                unit_price_paise=line.unit_price_paise,
-                line_total_paise=line.quantity * line.unit_price_paise,
+    if rows:
+        for line, source in await db.execute(
+            select(OrderItem, Dish.source_id)
+            .join(Dish, Dish.id == OrderItem.dish_id)
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(Order.user_id == owner, Order.id.in_(rows.keys()))
+            .order_by(OrderItem.id)
+        ):
+            rows[line.order_id].items.append(
+                PurchasedItem(
+                    dish_id=source,
+                    name=line.dish_name,
+                    quantity=line.quantity,
+                    unit_price_paise=line.unit_price_paise,
+                    line_total_paise=line.quantity * line.unit_price_paise,
+                )
             )
-        )
     return History(orders=list(rows.values()), page=page.page, limit=query.limit, total=page.total)

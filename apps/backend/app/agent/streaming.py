@@ -8,7 +8,9 @@ from app.agent.state import Choice
 from app.schemas.cart import CartView
 from app.schemas.orders import Preview
 
-_DISPLAY_CONTROLS = re.compile(r"[\x00-\x1f\x7f\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
+_DISPLAY_CONTROLS = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]"
+)
 
 
 def clean_display(value: str) -> str:

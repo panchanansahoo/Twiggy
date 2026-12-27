@@ -83,11 +83,53 @@ async def test_email_verification_and_password_reset_flow(
         ).status_code == 202
         assert len(sent) == 1
 
+        # Re-submitting the same email preserves verification; changing it clears it
+        # and consumes any unused verification/reset tokens issued for the old email.
+        assert (
+            await client.patch(
+                "/api/profile",
+                headers=headers,
+                json={"email": email, "current_password": data["password"]},
+            )
+        ).status_code == 200
+        async with AsyncSession(seeded_engine) as db:
+            assert (
+                await db.scalar(select(User.email_verified_at).where(User.email == email))
+            ) is not None
+        assert (
+            await client.post("/api/auth/password-reset/request", json={"email": email})
+        ).status_code == 202
+        stale_reset = sent[-1]["token"]
+        new_email = f"alex-new-{uuid4().hex}@example.org".lower()
+        assert (
+            await client.patch(
+                "/api/profile",
+                headers=headers,
+                json={"email": new_email, "current_password": data["password"]},
+            )
+        ).status_code == 200
+        async with AsyncSession(seeded_engine) as db:
+            assert (
+                await db.scalar(select(User.email_verified_at).where(User.email == new_email))
+            ) is None
+        assert (
+            await client.post(
+                "/api/auth/password-reset/confirm",
+                json={"token": stale_reset, "new_password": token_urlsafe(24)},
+            )
+        ).status_code == 400
+        email = new_email
+        assert (
+            await client.post("/api/auth/verify-email/request", headers=headers)
+        ).status_code == 202
+        assert len(sent) >= 3 and sent[-1]["to"] == new_email
+
         # Password reset anti-enumeration: unknown email returns identical 202, sends nothing.
+        before_unknown = len(sent)
         assert (
             await client.post("/api/auth/password-reset/request", json={"email": "no@example.org"})
         ).status_code == 202
-        assert len(sent) == 1
+        assert len(sent) == before_unknown
 
         # Real email issues reset token; second request invalidates the first.
         assert (
@@ -136,5 +178,18 @@ async def test_email_verification_and_password_reset_flow(
         assert counts.account_tokens >= 3
         async with database.sessions() as db:
             assert (await db.scalars(select(AccountToken.id))).all() == []
+
+        # Webhook delivery failure during password reset still returns uniform 202.
+        from fastapi import HTTPException
+
+        async def failing_deliver(
+            url: str, *, to_email: str, purpose: str, token: str, expires_at: datetime
+        ) -> None:
+            raise HTTPException(503, detail={"code": "EMAIL_DELIVERY_UNAVAILABLE"})
+
+        monkeypatch.setattr(account_tokens, "_deliver_webhook", failing_deliver)
+        assert (
+            await client.post("/api/auth/password-reset/request", json={"email": email})
+        ).status_code == 202
     finally:
         api.state.settings = orig

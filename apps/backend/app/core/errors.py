@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 
+from app.core.config import build_pinned_webhook_target, resolve_public_webhook
 from app.core.observability import logger, request_id
 from app.guardrails.errors import Code, Denied
 
@@ -21,6 +22,9 @@ def error_response(
         status_code=status,
         headers=headers,
     )
+
+
+_BACKGROUND_TASKS: set[asyncio.Task[None]] = set()
 
 
 def _report_error(webhook_url: str, error_type: str, req_id: str, version: str) -> None:
@@ -36,14 +40,33 @@ def _report_error(webhook_url: str, error_type: str, req_id: str, version: str) 
             "time": datetime.now(UTC).isoformat(),
         }
         try:
-            async with httpx.AsyncClient(timeout=3.0, trust_env=False) as client:
-                await client.post(webhook_url, json=payload)
+            host, port, pinned_ip = await resolve_public_webhook(webhook_url)
+            target_url, host_header = build_pinned_webhook_target(
+                webhook_url, host, port, pinned_ip
+            )
+            async with httpx.AsyncClient(
+                timeout=3.0, trust_env=False, follow_redirects=False
+            ) as client:
+                req = client.build_request(
+                    "POST",
+                    target_url,
+                    json=payload,
+                    headers={"Host": host_header},
+                    extensions={"sni_hostname": host},
+                )
+                await client.send(req)
         except Exception:
             pass
 
+    def done(task: asyncio.Task[None]) -> None:
+        _BACKGROUND_TASKS.discard(task)
+        if not task.cancelled():
+            task.exception()
+
     try:
         task = asyncio.create_task(send())
-        task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+        _BACKGROUND_TASKS.add(task)
+        task.add_done_callback(done)
     except RuntimeError:
         pass
 
@@ -57,8 +80,12 @@ def register_errors(app: FastAPI) -> None:
 
     @app.exception_handler(HTTPException)
     async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
-        status = HTTPStatus(exc.status_code)
-        return error_response(status, status.name, status.phrase, dict(exc.headers or {}))
+        try:
+            status = HTTPStatus(exc.status_code)
+            name, phrase = status.name, status.phrase
+        except ValueError:
+            name, phrase = f"HTTP_{exc.status_code}", "Request failed"
+        return error_response(exc.status_code, name, phrase, dict(exc.headers or {}))
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

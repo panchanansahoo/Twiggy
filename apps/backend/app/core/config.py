@@ -1,3 +1,6 @@
+import asyncio
+import ipaddress
+import socket
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -80,6 +83,7 @@ class Settings(BaseSettings):
     )
     readiness_timeout_seconds: float = Field(default=3, gt=0, le=30)
     cors_origins: tuple[str, ...] = ()
+    trusted_proxy_cidrs: tuple[str, ...] = ()
 
     @field_validator("jwt_secret")
     @classmethod
@@ -115,10 +119,15 @@ class Settings(BaseSettings):
         raw = value.get_secret_value().strip()
         if not raw:
             return value
-        parts = urlsplit(raw)
-        if parts.scheme != "https" or not parts.hostname or parts.username is not None:
-            raise ValueError("Webhook URL must be an HTTPS URL without credentials")
+        _check_webhook_syntax(raw)
         return value
+
+    @field_validator("trusted_proxy_cidrs")
+    @classmethod
+    def check_trusted_proxies(cls, cidrs: tuple[str, ...]) -> tuple[str, ...]:
+        for cidr in cidrs:
+            ipaddress.ip_network(cidr, strict=False)
+        return cidrs
 
     def model_post_init(self, __context: object) -> None:
         if (
@@ -126,6 +135,11 @@ class Settings(BaseSettings):
             and not self.postgres_password.get_secret_value().strip()
         ):
             raise ValueError("Set POSTGRES_URL or a nonempty POSTGRES_PASSWORD")
+        if self.app_env == "production":
+            if self.db_ssl_mode == "disable":
+                raise ValueError("DB_SSL_MODE cannot be disable in production")
+            if any(urlsplit(origin).scheme != "https" for origin in self.cors_origins):
+                raise ValueError("CORS_ORIGINS must use https:// in production")
 
     @field_validator("ollama_base_url")
     @classmethod
@@ -152,6 +166,7 @@ class Settings(BaseSettings):
                 parts.scheme not in ("http", "https")
                 or not parts.hostname
                 or parts.username is not None
+                or parts.password is not None
                 or any(c.isspace() or c in "*\\%" for c in origin)
                 or parts.port == 0
                 or parts.netloc.endswith(":")
@@ -178,3 +193,68 @@ class Settings(BaseSettings):
             port=self.postgres_port,
             database=self.postgres_db,
         )
+
+
+def _is_public_ip(raw: str) -> bool:
+    if "%" in raw:
+        return False
+    addr = ipaddress.ip_address(raw)
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        return addr.ipv4_mapped.is_global
+    return addr.is_global
+
+
+def _check_webhook_syntax(raw: str) -> tuple[str, int]:
+    parts = urlsplit(raw)
+    host = (parts.hostname or "").rstrip(".").lower()
+    if (
+        parts.scheme != "https"
+        or not host
+        or parts.username is not None
+        or parts.password is not None
+    ):
+        raise ValueError("Webhook URL must be an HTTPS URL without credentials")
+    if host == "localhost" or host.endswith(".localhost"):
+        raise ValueError("Webhook URL must not target a local host")
+    try:
+        public = _is_public_ip(host)
+    except ValueError:
+        public = True
+    if not public:
+        raise ValueError("Webhook URL must not target a private or reserved IP address")
+    return host, parts.port or 443
+
+
+async def resolve_public_webhook(raw: str) -> tuple[str, int, str]:
+    host, port = _check_webhook_syntax(raw)
+    try:
+        ipaddress.ip_address(host)
+        return host, port, host
+    except ValueError:
+        pass
+    infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    if not infos:
+        raise ValueError("Webhook host did not resolve")
+    pinned: str | None = None
+    for info in infos:
+        ip_str = info[4][0]
+        if not isinstance(ip_str, str) or not _is_public_ip(ip_str):
+            raise ValueError("Webhook host resolved to a non-public IP address")
+        if pinned is None:
+            pinned = ip_str
+    assert pinned is not None
+    return host, port, pinned
+
+
+async def validate_public_webhook(raw: str) -> None:
+    await resolve_public_webhook(raw)
+
+
+def build_pinned_webhook_target(raw: str, host: str, port: int, pinned_ip: str) -> tuple[str, str]:
+    parts = urlsplit(raw)
+    ip_host = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
+    port_part = f":{port}" if port != 443 else ""
+    path = parts.path or "/"
+    query = f"?{parts.query}" if parts.query else ""
+    host_display = f"[{host}]" if ":" in host else host
+    return f"https://{ip_host}{port_part}{path}{query}", f"{host_display}{port_part}"

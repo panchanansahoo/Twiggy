@@ -11,7 +11,7 @@ from pydantic import SecretStr
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import Settings
+from app.core.config import Settings, build_pinned_webhook_target, resolve_public_webhook
 from app.core.observability import logger
 from app.core.security import Passwords, digest
 from app.models.identity import AccountToken, AuthSession, User
@@ -37,16 +37,24 @@ async def _deliver_webhook(
     url: str, *, to_email: str, purpose: Purpose, token: str, expires_at: datetime
 ) -> None:
     try:
-        async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
-            response = await client.post(
-                url,
+        host, port, pinned_ip = await resolve_public_webhook(url)
+        target_url, host_header = build_pinned_webhook_target(url, host, port, pinned_ip)
+        async with httpx.AsyncClient(
+            timeout=5.0, trust_env=False, follow_redirects=False
+        ) as client:
+            req = client.build_request(
+                "POST",
+                target_url,
                 json={
                     "to": to_email,
                     "purpose": purpose,
                     "token": token,
                     "expires_at": expires_at.isoformat(),
                 },
+                headers={"Host": host_header},
+                extensions={"sni_hostname": host},
             )
+            response = await client.send(req)
             response.raise_for_status()
     except Exception as exc:
         logger.error("email.delivery_failed", extra={"error_type": type(exc).__name__})
@@ -57,6 +65,18 @@ async def _deliver_webhook(
                 "message": "Email delivery failed.",
             },
         ) from exc
+
+
+async def deliver_password_reset_background(
+    url: str, *, to_email: str, token: str, expires_at: datetime
+) -> None:
+    try:
+        await _deliver_webhook(
+            url, to_email=to_email, purpose="reset_password", token=token, expires_at=expires_at
+        )
+    except HTTPException:
+        # Uniform 202 prevents distinguishing registered accounts via delivery failures.
+        pass
 
 
 async def _issue_token(
@@ -135,17 +155,17 @@ async def confirm_email_verification(db: AsyncSession, raw_token: str) -> None:
     await db.commit()
 
 
-async def request_password_reset(db: AsyncSession, config: Settings, email: str) -> None:
+async def request_password_reset(
+    db: AsyncSession, config: Settings, email: str
+) -> tuple[str, str, str, datetime] | None:
     url = _require_email_webhook(config)
     user = await db.scalar(select(User).where(User.email == email, User.is_evaluation.is_(False)))
     if user is None or user.email is None:
         # Uniform response prevents account enumeration.
-        return
+        return None
     raw, expires_at = await _issue_token(db, config, user, "reset_password")
     await db.commit()
-    await _deliver_webhook(
-        url, to_email=user.email, purpose="reset_password", token=raw, expires_at=expires_at
-    )
+    return url, user.email, raw, expires_at
 
 
 async def confirm_password_reset(
@@ -165,6 +185,15 @@ async def confirm_password_reset(
             400, detail={"code": "INVALID_TOKEN", "message": "Invalid or expired token."}
         )
     row.consumed_at = now
+    await db.execute(
+        update(AccountToken)
+        .where(
+            AccountToken.user_id == row.user_id,
+            AccountToken.purpose == "reset_password",
+            AccountToken.consumed_at.is_(None),
+        )
+        .values(consumed_at=now)
+    )
     encoded = await passwords.hash(new_password)
     await db.execute(
         update(User)

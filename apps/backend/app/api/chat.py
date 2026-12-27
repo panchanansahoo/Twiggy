@@ -7,6 +7,7 @@ from dataclasses import asdict
 from typing import Annotated
 from uuid import UUID, uuid4
 
+from anyio import CancelScope
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import SecretStr
@@ -100,13 +101,12 @@ async def _turn(
         await conversations.save(db, m, reply, text, memory.seal(vault, key), turn.tools.calls)
         return reply
 
+    async def abandon() -> None:
+        await db.rollback()
+        async with app.database.sessions() as cleanup:
+            await conversations.abandon(cleanup, user.user_id, m.conversation_id, prompt)
+
     if sse:
-
-        async def abandon() -> None:
-            await db.rollback()
-            async with app.database.sessions() as cleanup:
-                await conversations.abandon(cleanup, user.user_id, m.conversation_id, prompt)
-
         events = ChatStream(m.conversation_id, prompt, turn.tools)
         return StreamingResponse(
             events.frames(finish, abandon),
@@ -119,11 +119,14 @@ async def _turn(
 
     async def stream() -> AsyncIterator[str]:
         queue: asyncio.Queue[str | None] = asyncio.Queue()
+        saved = False
         turn.tools.report = lambda event: queue.put_nowait(json.dumps({"tool": asdict(event)}))
 
         async def produce() -> None:
+            nonlocal saved
             try:
                 result = await finish()
+                saved = True
                 # The full response must be validated and committed before display.
                 for line in result.message.splitlines(keepends=True):
                     queue.put_nowait(json.dumps({"delta": line}))
@@ -139,8 +142,11 @@ async def _turn(
             while (frame := await queue.get()) is not None:
                 yield frame + chr(10)
         finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            with CancelScope(shield=True):
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                if not saved:
+                    await abandon()
 
     return StreamingResponse(
         stream(), media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no"}

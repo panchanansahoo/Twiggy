@@ -12,7 +12,7 @@ def check_allergens(
 ) -> Code | None:
     if (
         declared is None
-        or isinstance(declared, (str, bytes))
+        or isinstance(declared, (str, bytes, dict))
         or type(declared_count) is not int
         or declared_count < 0
     ):

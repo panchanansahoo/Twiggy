@@ -8,9 +8,10 @@ from app.repositories.discovery import Customer, Item
 
 
 @pytest.mark.parametrize(
-    ("count", "tags"), [(False, []), (True, ["soy"]), (0, ""), (1, ["soy", "soya"])]
+    ("count", "tags"),
+    [(False, []), (True, ["soy"]), (0, ""), (1, ["soy", "soya"]), (1, {"soy": 1})],
 )
-def test_malformed_declarations(count: int, tags: list[str] | str) -> None:
+def test_malformed_declarations(count: int, tags: list[str] | str | dict[str, int]) -> None:
     assert check_allergens(count, tags, [], []) == Code.SAFETY_INFORMATION_MISSING
 
 

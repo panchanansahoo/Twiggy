@@ -7,6 +7,7 @@ from app.agent import planner
 from app.agent.clarification import Ask, choose
 from app.agent.constraints import conditions, filters
 from app.agent.state import Choice, Memory
+from app.agent.streaming import clean_display
 from app.agent.tool_executor import Executor, Failure
 from app.guardrails.diet import strictest
 from app.schemas.cart import CartView
@@ -144,7 +145,9 @@ async def milder_options(m: Memory, source: str, tools: Executor) -> list[Choice
                 raise Ask("Which cart item do you mean?")
             selected = matches[0]
     except Ask:
-        names = "\n".join(f"{i}. {name} ({key})" for i, (key, name) in enumerate(items, 1))
+        names = "\n".join(
+            f"{i}. {clean_display(name)} ({key})" for i, (key, name) in enumerate(items, 1)
+        )
         raise Ask(names + "\nWhich cart item should I replace?", "milder_source") from None
 
     line = next(item for item in cart.items if item.dish_id == selected)

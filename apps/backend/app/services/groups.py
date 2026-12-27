@@ -10,6 +10,7 @@ from hashlib import sha256
 from typing import Literal, cast
 from uuid import UUID, uuid4
 
+from fastapi import HTTPException
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,7 +19,7 @@ from app.core.config import Settings
 from app.core.preferences import rupees, to_paise
 from app.core.security import digest
 from app.guardrails.availability import is_open
-from app.guardrails.budget import amounts
+from app.guardrails.budget import HIGH_VALUE_PAISE, amounts
 from app.guardrails.diet import strictest
 from app.guardrails.errors import Code, Denied
 from app.guardrails.policies import food_policy
@@ -53,6 +54,9 @@ from app.schemas.groups import (
 from app.schemas.orders import Challenge, Declined, Destination, PlaceResult, Receipt, Venue
 from app.services.auth import Principal
 from app.services.delivery import estimate_travel
+
+MAX_HOSTED_ACTIVE_GROUPS = 50
+MAX_ACTIVE_GROUP_INVITES = 20
 
 
 def _utc_now() -> datetime:
@@ -463,6 +467,16 @@ async def create_group(
     profile = await db.scalar(select(UserProfile).where(UserProfile.user_id == principal.user_id))
     if profile is None:
         raise Denied(Code.NOT_FOUND)
+    active_count = await db.scalar(
+        select(func.count())
+        .select_from(GroupOrder)
+        .where(
+            GroupOrder.host_user_id == principal.user_id,
+            GroupOrder.status.in_(("open", "locked")),
+        )
+    )
+    if (active_count or 0) >= MAX_HOSTED_ACTIVE_GROUPS:
+        raise HTTPException(429)
     group = GroupOrder(
         id=uuid4(),
         host_user_id=principal.user_id,
@@ -574,12 +588,15 @@ async def update_group(
         group.title = data.title
         changed = True
     if "shared_diet" in data.model_fields_set and data.shared_diet != group.shared_diet:
-        group.shared_diet = (
-            strictest(group.shared_diet, data.shared_diet)
-            if group.shared_diet and data.shared_diet
-            else data.shared_diet
-        )
-        changed = True
+        if data.shared_diet is not None:
+            next_diet = (
+                strictest(group.shared_diet, data.shared_diet)
+                if group.shared_diet
+                else data.shared_diet
+            )
+            if next_diet != group.shared_diet:
+                group.shared_diet = next_diet
+                changed = True
     if (
         "shared_allergens" in data.model_fields_set
         and data.shared_allergens is not None
@@ -639,6 +656,17 @@ async def create_invite(
     _require_host(me)
     _require_open(group)
     now = _utc_now()
+    active_invites = await db.scalar(
+        select(func.count())
+        .select_from(GroupInvite)
+        .where(
+            GroupInvite.group_id == group.id,
+            GroupInvite.revoked_at.is_(None),
+            GroupInvite.expires_at > now,
+        )
+    )
+    if (active_invites or 0) >= MAX_ACTIVE_GROUP_INVITES:
+        raise HTTPException(429)
     raw = secrets.token_urlsafe(32)
     inv = GroupInvite(
         id=uuid4(),
@@ -825,7 +853,10 @@ async def add_item(
         raise Denied(Code.RESTAURANT_CLOSED)
     tags = frozenset(
         await db.scalars(
-            select(Allergen.code).join(DishAllergen).where(DishAllergen.dish_id == dish.id)
+            select(Allergen.code)
+            .join(DishAllergen)
+            .where(DishAllergen.dish_id == dish.id)
+            .with_for_update(read=True)
         )
     )
     item_record = Item(dish, tags)
@@ -855,7 +886,11 @@ async def add_item(
     other_prices: dict[UUID, int] = {
         did: price
         for did, price in (
-            await db.execute(select(Dish.id, Dish.price_paise).where(Dish.id.in_(other_dish_ids)))
+            await db.execute(
+                select(Dish.id, Dish.price_paise)
+                .where(Dish.id.in_(other_dish_ids))
+                .with_for_update(read=True)
+            )
         ).tuples()
     }
     for row in existing_items:
@@ -913,19 +948,25 @@ async def update_item(
         raise Denied(Code.NOT_FOUND)
     if line.user_id != principal.user_id:
         raise Denied(Code.ITEM_NOT_OWNED)
-    dish = await db.scalar(select(Dish).where(Dish.id == line.dish_id))
+    await db.execute(text("LOCK TABLE source_files IN SHARE MODE"))
+    dish = await db.scalar(select(Dish).where(Dish.id == line.dish_id).with_for_update(read=True))
     if dish is None:
         raise Denied(Code.SAFETY_INFORMATION_MISSING)
     venue = await db.scalar(
         select(Restaurant).where(Restaurant.id == dish.restaurant_id).with_for_update(read=True)
     )
-    if venue is None or not await is_open(db, venue, _utc_now()):
+    if venue is None or venue.city_id != group.city_id:
+        raise Denied(Code.RESTAURANT_CONFLICT)
+    if not await is_open(db, venue, _utc_now()):
         raise Denied(Code.RESTAURANT_CLOSED)
     customers = await _load_customers(db, [principal.user_id], for_update=True)
     owner_customer = customers[principal.user_id]
     tags = frozenset(
         await db.scalars(
-            select(Allergen.code).join(DishAllergen).where(DishAllergen.dish_id == dish.id)
+            select(Allergen.code)
+            .join(DishAllergen)
+            .where(DishAllergen.dish_id == dish.id)
+            .with_for_update(read=True)
         )
     )
     violation = food_policy(
@@ -934,13 +975,21 @@ async def update_item(
     if violation:
         raise Denied(violation)
     existing_items = list(
-        (await db.scalars(select(GroupCartItem).where(GroupCartItem.group_id == group.id))).all()
+        (
+            await db.scalars(
+                select(GroupCartItem).where(GroupCartItem.group_id == group.id).with_for_update()
+            )
+        ).all()
     )
     other_ids = {r.dish_id for r in existing_items if r.id != line.id}
     prices: dict[UUID, int] = {
         did: price
         for did, price in (
-            await db.execute(select(Dish.id, Dish.price_paise).where(Dish.id.in_(other_ids)))
+            await db.execute(
+                select(Dish.id, Dish.price_paise)
+                .where(Dish.id.in_(other_ids))
+                .with_for_update(read=True)
+            )
         ).tuples()
     }
     personal_total = dish.price_paise * data.quantity + sum(
@@ -1252,7 +1301,11 @@ async def place_group_order(
                     if order is None:
                         raise Denied(Code.NOT_FOUND)
                     raw_eta = (group.confirmation_snapshot or {}).get("eta_minutes")
-                    eta_minutes = int(raw_eta) if isinstance(raw_eta, (int, float)) else 0
+                    eta_minutes = (
+                        int(raw_eta)
+                        if isinstance(raw_eta, (int, float)) and not isinstance(raw_eta, bool)
+                        else 0
+                    )
                     return Receipt(
                         order_id=order.id,
                         placed_at=order.created_at,
@@ -1278,7 +1331,7 @@ async def place_group_order(
                     if not hmac.compare_digest(group.challenge_digest, digest(derived)):
                         raise Denied(Code.INVALID_CHALLENGE)
                     raw_total = (group.confirmation_snapshot or {}).get("total_paise")
-                    total_paise = int(raw_total) if isinstance(raw_total, int) else 0
+                    total_paise = raw_total if type(raw_total) is int else 0
                     return Challenge(
                         challenge_id=derived,
                         expires_at=group.challenge_expires_at,
@@ -1351,7 +1404,7 @@ async def place_group_order(
             await db.commit()
             raise Denied(Code.CONFIRMATION_EXPIRED)
 
-        needs_second = view.total_paise > 200_000
+        needs_second = view.total_paise > HIGH_VALUE_PAISE
         if group.confirmed_at is None:
             if challenge_id is not None:
                 raise Denied(Code.INVALID_CHALLENGE)

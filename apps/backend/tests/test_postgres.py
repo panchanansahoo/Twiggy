@@ -10,6 +10,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import delete, func, insert, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
@@ -279,7 +280,11 @@ async def test_development_reset(session: AsyncSession, catalog: Validation) -> 
     settings = Settings().model_copy(
         update={"app_env": "development", "postgres_host": "127.0.0.1"}
     )
-    for bad in ({"app_env": "production"}, {"postgres_host": "remote.invalid"}):
+    for bad in (
+        {"app_env": "production"},
+        {"postgres_host": "remote.invalid"},
+        {"postgres_url": SecretStr("postgresql://user:pass@remote.invalid/twiggy")},
+    ):
         with pytest.raises(ValueError):
             await reset_development(session, settings.model_copy(update=bad), settings.postgres_db)
     with pytest.raises(ValueError):
@@ -288,7 +293,11 @@ async def test_development_reset(session: AsyncSession, catalog: Validation) -> 
         assert (await statistics(session))["restaurants"] == 120
     await reset_development(session, settings, settings.postgres_db)
     assert (await statistics(session))["restaurants"] == 0
-    assert await session.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
+    assert await session.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
+    proconfig = await session.scalar(
+        text("SELECT proconfig FROM pg_proc WHERE proname = 'reject_manual_history'")
+    )
+    assert proconfig and any(entry.startswith("search_path=") for entry in proconfig)
 
 
 async def test_identity_constraints(session: AsyncSession) -> None:

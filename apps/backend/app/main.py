@@ -45,7 +45,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.passwords = Passwords()
     app.state.genie_provider = configured_provider(config)
     mcp_port = config.genie_mcp_port
-    if "GENIE_MCP_PORT" not in os.environ and (env_port := os.environ.get("PORT", "")).isdigit():
+    if (
+        "GENIE_MCP_PORT" not in os.environ
+        and (env_port := os.environ.get("PORT", "")).isascii()
+        and env_port.isdigit()
+    ):
         mcp_port = int(env_port)
     app.state.genie_mcp_port = mcp_port
     app.include_router(chat.router)

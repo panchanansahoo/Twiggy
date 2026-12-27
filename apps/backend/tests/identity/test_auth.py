@@ -330,7 +330,17 @@ async def test_evaluation_token_streamable_http(api: FastAPI, client: AsyncClien
 
 @pytest.mark.parametrize(
     "endpoint",
-    [ISSUE, LOGIN, ROTATE, SIGNUP, PROFILE, "/mcp", "/api/chat", "/api/chat/stream"],
+    [
+        ISSUE,
+        LOGIN,
+        ROTATE,
+        SIGNUP,
+        PROFILE,
+        "/api/auth/verify-email/request",
+        "/mcp",
+        "/api/chat",
+        "/api/chat/stream",
+    ],
 )
 async def test_limits(api: FastAPI, endpoint: str, monkeypatch: pytest.MonkeyPatch) -> None:
     api.state.settings = api.state.settings.model_copy(
@@ -342,7 +352,17 @@ async def test_limits(api: FastAPI, endpoint: str, monkeypatch: pytest.MonkeyPat
         }
     )
     monkeypatch.setattr("app.core.limits.time", FixedTime)
-    routes = [ISSUE, LOGIN, ROTATE, SIGNUP, PROFILE, "/mcp", "/api/chat", "/api/chat/stream"]
+    routes = [
+        ISSUE,
+        LOGIN,
+        ROTATE,
+        SIGNUP,
+        PROFILE,
+        "/api/auth/verify-email/request",
+        "/mcp",
+        "/api/chat",
+        "/api/chat/stream",
+    ]
     peer = ("192.0.2." + str(routes.index(endpoint) + 1), 123)
     async with AsyncClient(
         transport=ASGITransport(app=api, client=peer), base_url="http://127.0.0.1:8000"
@@ -456,3 +476,84 @@ async def test_openapi_and_protected_routes(api: FastAPI, client: AsyncClient) -
             assert operation["security"] == [{"HTTPBearer": []}]
             path = endpoint.replace("{id}", str(uuid4()))
             assert (await client.request(method, path)).status_code == 401
+
+
+async def test_trusted_proxy_limits_unmatched_skip_and_email_change_revokes_other_sessions(
+    api: FastAPI, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    orig = api.state.settings
+    api.state.settings = orig.model_copy(
+        update={
+            "auth_limit_per_minute": 1,
+            "api_limit_per_minute": 1,
+            "trusted_proxy_cidrs": ("10.0.0.0/8",),
+        }
+    )
+    monkeypatch.setattr("app.core.limits.time", FixedTime)
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=api, client=("10.1.2.3", 443)),
+            base_url="http://127.0.0.1:8000",
+        ) as proxy_caller:
+            first = await proxy_caller.post(
+                LOGIN, headers={"X-Forwarded-For": "198.51.100.1, 10.9.9.9"}
+            )
+            assert first.status_code == 422
+            # Same client IP via trusted proxy is throttled; a second client IP is isolated.
+            blocked = await proxy_caller.post(
+                LOGIN, headers={"X-Forwarded-For": "198.51.100.1, 10.9.9.9"}
+            )
+            assert blocked.status_code == 429
+            other = await proxy_caller.post(
+                LOGIN, headers={"X-Forwarded-For": "198.51.100.2, 10.9.9.9"}
+            )
+            assert other.status_code == 422
+            # Unmatched /api/* routes return 404 without hitting RateWindow.
+            assert (
+                await proxy_caller.get(
+                    "/api/does-not-exist-xyz", headers={"X-Forwarded-For": "198.51.100.1"}
+                )
+            ).status_code == 404
+    finally:
+        api.state.settings = orig
+
+    # Changing email revokes other active sessions while preserving the caller's session.
+    creds = account()
+    s1 = (await client.post(SIGNUP, json=creds)).json()
+    s2 = (
+        await client.post(LOGIN, json={"email": creds["email"], "password": creds["password"]})
+    ).json()
+    new_email = f"changed-{uuid4().hex}@example.org"
+    upd = await client.patch(
+        PROFILE,
+        headers=bearer(s1["access_token"]),
+        json={"email": new_email, "current_password": creds["password"]},
+    )
+    assert upd.status_code == 200
+    assert (await client.get(ME, headers=bearer(s1["access_token"]))).status_code == 200
+    assert (await client.get(ME, headers=bearer(s2["access_token"]))).status_code == 401
+
+
+async def test_active_session_cap_revokes_oldest_sessions(
+    api: FastAPI, client: AsyncClient
+) -> None:
+    from app.services.auth import MAX_ACTIVE_SESSIONS
+
+    orig = api.state.settings
+    api.state.settings = orig.model_copy(update={"auth_limit_per_minute": 100})
+    try:
+        creds = account()
+        tokens = [(await client.post(SIGNUP, json=creds)).json()["access_token"]]
+        for _ in range(MAX_ACTIVE_SESSIONS):
+            tokens.append(
+                (
+                    await client.post(
+                        LOGIN, json={"email": creds["email"], "password": creds["password"]}
+                    )
+                ).json()["access_token"]
+            )
+        assert (await client.get(ME, headers=bearer(tokens[0]))).status_code == 401
+        assert (await client.get(ME, headers=bearer(tokens[1]))).status_code == 200
+        assert (await client.get(ME, headers=bearer(tokens[-1]))).status_code == 200
+    finally:
+        api.state.settings = orig

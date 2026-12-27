@@ -13,7 +13,7 @@ from app.agent.confirmation import Approval, Vault
 from app.agent.state import Memory
 
 _ZERO_WIDTH = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
-_CONTROLS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+_CONTROLS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
 _SECRET = re.compile(
     r"(?i)\bbearer\s+"
     r"|\bbasic\s+[a-z0-9+/=]{16,}"

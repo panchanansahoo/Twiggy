@@ -3,7 +3,7 @@
 import json
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Request
@@ -75,12 +75,16 @@ class EvaluateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     diet: Literal["veg", "jain", "eggetarian", "nonveg"] = "veg"
-    user_allergens: list[str] = Field(default_factory=list, max_length=16)
+    user_allergens: list[Annotated[str, Field(max_length=64)]] = Field(
+        default_factory=list, max_length=16
+    )
     budget_rupees: int | None = Field(default=300, ge=0, le=100_000)
     quantity: int = Field(default=1, ge=1, le=20)
     dish_veg_type: str = Field(default="veg", max_length=24)
     dish_jain_friendly: bool = False
-    dish_allergens: list[str] = Field(default_factory=list, max_length=16)
+    dish_allergens: list[Annotated[str, Field(max_length=64)]] = Field(
+        default_factory=list, max_length=16
+    )
     dish_declared_count: int | None = Field(default=None, ge=0, le=32)
     dish_price_rupees: int = Field(default=180, ge=1, le=50_000)
     dish_is_available: bool = True

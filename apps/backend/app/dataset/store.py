@@ -207,10 +207,11 @@ async def statistics(session: AsyncSession) -> dict[str, int]:
 
 
 async def reset_development(session: AsyncSession, settings: Settings, confirm: str) -> None:
+    target = settings.database_url
     if (
         settings.app_env != "development"
-        or settings.postgres_host not in {"localhost", "127.0.0.1", "::1", "postgres"}
-        or confirm != settings.postgres_db
+        or target.host not in {"localhost", "127.0.0.1", "::1", "postgres"}
+        or target.database != confirm
     ):
         raise ValueError("reset requires local development and the exact database name")
     async with session.begin():

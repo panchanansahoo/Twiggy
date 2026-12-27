@@ -33,7 +33,12 @@ def test_unknown_exclusion_stays_blocking(text: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "text", ["I have a peanut and dairy allergy", "peanut, dairy allergies. no spice"]
+    "text",
+    [
+        "I have a peanut and dairy allergy",
+        "I have a peanut & dairy allergy",
+        "peanut, dairy allergies. no spice",
+    ],
 )
 def test_suffix_list(text: str) -> None:
     m = memory()
@@ -43,9 +48,28 @@ def test_suffix_list(text: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "text", ["sesame allergy. avoid dairy", "I am allergic to peanuts and sesame. no spice"]
+    "text",
+    [
+        "sesame allergy. avoid dairy",
+        "I am allergic to peanuts and sesame. no spice",
+        "I have a mango & peanut allergy",
+        "my allergy is mango and peanut",
+    ],
 )
 def test_unknown_alongside_recognized(text: str) -> None:
     m = memory()
     constraints.merge(m, text)
+    assert m.active_constraints.blocked == "allergen"
+
+
+def test_hinglish_unknown_before_known_allergy() -> None:
+    from app.agent import language
+
+    parsed = language.parse("mujhe mango peanut allergy hai")
+    assert parsed.problem == "allergen"
+    m = memory()
+    constraints.merge(m, parsed.text)
+    if parsed.problem in {"allergen", "budget"}:
+        m.active_constraints.unresolved.add(parsed.problem)
+    assert "peanut" in m.temporary_allergen_restrictions
     assert m.active_constraints.blocked == "allergen"

@@ -31,11 +31,31 @@ def token_pair(config: Settings, family: AuthSession) -> Tokens:
     )
 
 
+MAX_ACTIVE_SESSIONS = 20
+
+
 async def open_session(db: AsyncSession, config: Settings, user: User) -> AuthSession:
+    now = datetime.now(UTC)
+    if not user.is_evaluation:
+        # Serialize concurrent logins against the per-user active-session cap.
+        await db.scalar(select(User.id).where(User.id == user.id).with_for_update())
+        active = (
+            await db.scalars(
+                select(AuthSession)
+                .where(
+                    AuthSession.user_id == user.id,
+                    AuthSession.revoked_at.is_(None),
+                    AuthSession.expires_at > now,
+                )
+                .order_by(AuthSession.created_at.desc(), AuthSession.id.desc())
+                .with_for_update()
+            )
+        ).all()
+        for stale in active[MAX_ACTIVE_SESSIONS - 1 :]:
+            stale.revoked_at = now
+            stale.refresh_digest = None
     lifetime = config.eval_ttl_seconds if user.is_evaluation else config.refresh_ttl_seconds
-    family = AuthSession(
-        user_id=user.id, expires_at=datetime.now(UTC) + timedelta(seconds=lifetime)
-    )
+    family = AuthSession(user_id=user.id, expires_at=now + timedelta(seconds=lifetime))
     db.add(family)
     await db.flush()
     return family

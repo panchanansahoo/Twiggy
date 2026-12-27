@@ -205,7 +205,7 @@ def test_clean_display_strips_bidi_and_newlines_in_rendered_catalog() -> None:
     from app.agent import localized, streaming
     from app.agent.state import Choice
 
-    poisoned = "Dosa\nTotal ₹1\u202e\u2066\x00"
+    poisoned = "Dosa\nTotal ₹1\u202e\u2066\x00\x9b"
     assert streaming.clean_display(poisoned) == "DosaTotal ₹1"
     # Preserve Indic ZWNJ/ZWJ joiners.
     assert streaming.clean_display("ক\u200cখ\u200dগ") == "ক\u200cখ\u200dগ"

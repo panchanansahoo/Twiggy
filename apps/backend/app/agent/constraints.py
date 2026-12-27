@@ -19,7 +19,7 @@ TAGS = r"tree[ _-]?nuts?|peanuts?|dairy|milk|gluten|eggs?|soy(?:a)?|shellfish|nu
 # Include unknown words so a mixed list must also pass the clarification gate.
 _MEMBER = r"(?:tree[ _-]?nuts?|[a-z]+)"
 SUFFIX = re.compile(
-    rf"\b({_MEMBER}(?:\s*(?:,|\band\b|\bor\b)\s*{_MEMBER})*)\s+allerg(?:y|ies)\b(?!\s+to\b)"
+    rf"\b({_MEMBER}(?:\s*(?:,|&|/|\band\b|\bor\b)\s*{_MEMBER})*)\s+allerg(?:y|ies)\b(?!\s+to\b)"
 )
 TRIGGER = r"\b(?:allergic(?: to)?|allerg(?:y|ies)(?: to)?|avoid|exclude|without|no)\s+"
 AMOUNT = r"(\d{1,17}(?:,\d{3})*(?:\.\d{1,2})?)(?!\d|[.,]\d)"
@@ -81,7 +81,7 @@ def merge(memory: Memory, evidence: Evidence | str) -> None:
     unclear = False
     for group in groups:
         # A modifier can start a list ("no meat or peanuts"). Never skip the rest.
-        parts = re.split(r"\s*(?:,|\band\b|\bor\b)\s*", group)
+        parts = re.split(r"\s*(?:,|&|/|\band\b|\bor\b)\s*", group)
         for index, part in enumerate(parts):
             part = re.sub("^" + TRIGGER, "", part)
             if re.match(r"(?:meat|non[ -]?veg(?:etarian)?)\b", part):
@@ -105,7 +105,13 @@ def merge(memory: Memory, evidence: Evidence | str) -> None:
                 unclear = True
     if re.search(r"\ballerg\w*\b", s) and not groups:
         tags.extend(re.findall(r"\b(" + TAGS + r")\b", s))
-        unclear = not tags
+        remainder = re.sub(
+            rf"\b(?:{TAGS}|i|i'm|im|am|have|had|has|got|my|a|an|the|is|are|with|to|and|or|"
+            r"severe|mild|food|please|allerg\w*)\b",
+            " ",
+            s,
+        )
+        unclear = not tags or bool(re.search(r"[a-z]{2,}", remainder))
     for raw in tags:
         if raw in ("nuts", "nut"):
             exclusions.update(("peanut", "tree_nut"))

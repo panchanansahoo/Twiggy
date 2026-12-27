@@ -46,14 +46,18 @@ class SearchFilters(BaseModel):
     diet: DietCode | None = None
     vegetarian: bool | None = None
     jain_friendly: bool | None = None
-    exclude_allergens: list[str] = Field(default_factory=list, max_length=32)
+    exclude_allergens: list[Annotated[str, Field(max_length=256)]] = Field(
+        default_factory=list, max_length=32
+    )
     min_rating: Stars | None = Field(
         None, description="Restaurant rating on search, dish rating on menus"
     )
     min_dish_rating: Stars | None = None
     min_price: Rupees | None = Field(None, description="Inclusive rupees")
     max_price: Rupees | None = Field(None, description="Inclusive rupees")
-    max_eta: int | None = Field(None, ge=0, description="Maximum estimated duration in minutes")
+    max_eta: int | None = Field(
+        None, ge=0, le=2_147_483_647, description="Maximum estimated duration in minutes"
+    )
     spice_level: Spice | None = None
     min_spice_level: Spice | None = None
     max_spice_level: Spice | None = None

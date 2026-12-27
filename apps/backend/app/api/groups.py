@@ -38,7 +38,7 @@ from app.services import groups
 
 router = APIRouter(prefix="/api/groups", tags=["Groups"], dependencies=protected)
 read_router = APIRouter(prefix="/api/groups", tags=["Groups"], dependencies=read_protected)
-ExpectedVersion = Annotated[int | None, Query(ge=1)]
+ExpectedVersion = Annotated[int | None, Query(ge=1, le=2_147_483_647)]
 
 
 def _config(request: Request) -> Settings:
@@ -62,7 +62,7 @@ async def create(
 
 @router.post("/join")
 async def join(data: InviteJoin, request: Request, user: Authenticated, db: Session) -> GroupView:
-    return await groups.join_group(db, _config(request), user, data.token)
+    return await groups.join_group(db, _config(request), user, data.token.get_secret_value())
 
 
 @read_router.get("/{group_id}")

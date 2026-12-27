@@ -9,6 +9,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.guardrails.diet import strictest
+from app.guardrails.errors import Code, Denied
 from app.models.catalog import Allergen, City, Cuisine, Diet, Dish, DishAllergen, Restaurant
 from app.models.commerce import Cart
 from app.models.identity import Address, UserAllergen, UserProfile
@@ -177,6 +178,8 @@ async def search_customer(db: AsyncSession, owner: UUID) -> Customer:
         .where(UserProfile.user_id == owner)
     )
     rows = (await db.execute(stmt)).all()
+    if not rows:
+        raise Denied(Code.NOT_FOUND)
     city, diet, budget, address_id, lat, lng, _, extra_diet, extra_allergens, spend_limit = rows[0]
     tags = frozenset(row[6] for row in rows if row[6])
     user = Customer(city, diet, budget, lat, lng, tags, address_id)

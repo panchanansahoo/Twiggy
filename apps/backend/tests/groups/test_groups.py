@@ -551,3 +551,112 @@ async def test_group_checkout_idempotency_recovers_receipt_and_challenge(
     )
     assert stage2_b.status_code == 200
     assert stage2_b.json()["order_id"] == stage2_a.json()["order_id"]
+
+
+async def test_group_schema_bounds_and_non_tightening_diet_noop(client: AsyncClient) -> None:
+    host = await _token(client, budget=5000)
+    # Oversized allergen element, version overflow, and paise overflow fail with 422.
+    assert (
+        await client.post(
+            "/api/groups", headers=host, json={"title": "Bad", "shared_allergens": ["a" * 65]}
+        )
+    ).status_code == 422
+    created = (
+        await client.post("/api/groups", headers=host, json={"title": "Veg", "shared_diet": "veg"})
+    ).json()
+    gid = created["group_id"]
+    version = created["version"]
+    assert (
+        await client.patch(
+            f"/api/groups/{gid}",
+            headers=host,
+            json={"expected_version": 2_147_483_648},
+        )
+    ).status_code == 422
+    assert (
+        await client.post(
+            f"/api/groups/{gid}/place",
+            headers=host,
+            json={
+                "confirmation_id": "x" * 24,
+                "action": "approve",
+                "challenge_id": "y" * 24,
+                "approved_total_paise": 10**30,
+            },
+        )
+    ).status_code == 422
+    # Sending a weaker diet ("nonveg") or null keeps "veg" without bumping version.
+    same = await client.patch(
+        f"/api/groups/{gid}",
+        headers=host,
+        json={"shared_diet": "nonveg"},
+    )
+    assert same.status_code == 200
+    assert same.json()["shared_safety"]["shared_diet"] == "veg"
+    assert same.json()["version"] == version
+    cleared = await client.patch(
+        f"/api/groups/{gid}",
+        headers=host,
+        json={"shared_diet": None},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["shared_safety"]["shared_diet"] == "veg"
+    assert cleared.json()["version"] == version
+    # Active invites per group are bounded to prevent abuse.
+    for _ in range(20):
+        assert (
+            await client.post(f"/api/groups/{gid}/invites", headers=host, json={})
+        ).status_code == 201
+    assert (
+        await client.post(f"/api/groups/{gid}/invites", headers=host, json={})
+    ).status_code == 429
+    # Updating a group item still validates policy and rejects wrong owner/version cleanly.
+    await client.put(f"/api/groups/{gid}/restaurant", headers=host, json={"restaurant_id": "R001"})
+    added = (
+        await client.post(f"/api/groups/{gid}/items", headers=host, json={"dish_id": "D0001"})
+    ).json()
+    item_id = added["items"][0]["id"]
+    updated = await client.patch(
+        f"/api/groups/{gid}/items/{item_id}",
+        headers=host,
+        json={"quantity": 2, "expected_version": added["version"]},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["items"][0]["quantity"] == 2
+
+
+async def test_group_order_excluded_from_personal_preferences(
+    client: AsyncClient, seeded_engine: AsyncEngine
+) -> None:
+    from sqlalchemy import text
+
+    host = await _token(client, diet="nonveg", budget=5000)
+    gid = (await client.post("/api/groups", headers=host, json={"title": "Team Meal"})).json()[
+        "group_id"
+    ]
+    await client.put(f"/api/groups/{gid}/restaurant", headers=host, json={"restaurant_id": "R001"})
+    await client.post(f"/api/groups/{gid}/items", headers=host, json={"dish_id": "D0001"})
+    await client.post(f"/api/groups/{gid}/lock", headers=host)
+    preview = (await client.post(f"/api/groups/{gid}/preview", headers=host)).json()
+    receipt = (
+        await client.post(
+            f"/api/groups/{gid}/place",
+            headers=host,
+            json={"confirmation_id": preview["confirmation_id"], "action": "approve"},
+        )
+    ).json()
+    order_id = UUID(receipt["order_id"])
+    # Walk the order through the guarded lifecycle trigger to delivered.
+    async with seeded_engine.begin() as conn:
+        for status in ("accepted", "preparing", "out_for_delivery", "delivered"):
+            nxt = "NULL" if status == "delivered" else "next_transition_at + interval '15 seconds'"
+            await conn.execute(
+                text(
+                    f"UPDATE orders SET status = :st, status_changed_at = next_transition_at, "
+                    f"next_transition_at = {nxt} WHERE id = :oid"
+                ),
+                {"st": status, "oid": order_id},
+            )
+    prefs = (await client.get("/api/preferences", headers=host)).json()
+    assert prefs["completed_orders"] == 0
+    assert prefs["frequent_dishes"] == []

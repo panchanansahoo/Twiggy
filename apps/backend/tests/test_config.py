@@ -41,6 +41,7 @@ def test_key(monkeypatch: pytest.MonkeyPatch) -> None:
         ("TRAVEL_BUFFER_MINUTES", "-1"),
         ("TRAVEL_BUFFER_MINUTES", "61"),
         ("EMAIL_WEBHOOK_URL", "http://insecure.example/mail"),
+        ("EMAIL_WEBHOOK_URL", "https://[::1]/mail"),
         ("EMAIL_VERIFY_TTL_SECONDS", "59"),
         ("PASSWORD_RESET_TTL_SECONDS", "86401"),
         ("AUTH_LIMIT_PER_MINUTE", "0"),
@@ -56,12 +57,21 @@ def test_key(monkeypatch: pytest.MonkeyPatch) -> None:
         ("CORS_ORIGINS", '["https://example.org:99999"]'),
         ("CORS_ORIGINS", '["file://example.org"]'),
         ("CORS_ORIGINS", '["https://user:pass@example.org"]'),
+        ("CORS_ORIGINS", '["https://:pass@example.org"]'),
         ("DB_POOL_SIZE", "0"),
         ("DB_MAX_OVERFLOW", "-1"),
         ("DB_SSL_MODE", "invalid"),
         ("POSTGRES_URL", "http://not-postgres.example"),
         ("ERROR_WEBHOOK_URL", "http://insecure.example/hook"),
         ("ERROR_WEBHOOK_URL", "https://user:pass@hook.example/hook"),
+        ("ERROR_WEBHOOK_URL", "https://:pass@hook.example/hook"),
+        ("ERROR_WEBHOOK_URL", "https://localhost/hook"),
+        ("ERROR_WEBHOOK_URL", "https://localhost./hook"),
+        ("ERROR_WEBHOOK_URL", "https://127.0.0.1/hook"),
+        ("ERROR_WEBHOOK_URL", "https://[::ffff:127.0.0.1]/hook"),
+        ("ERROR_WEBHOOK_URL", "https://169.254.169.254/latest/meta-data"),
+        ("ERROR_WEBHOOK_URL", "https://10.0.0.1/hook"),
+        ("TRUSTED_PROXY_CIDRS", '["not-a-cidr"]'),
     ],
 )
 def test_invalid_config(monkeypatch: pytest.MonkeyPatch, key: str, value: str) -> None:
@@ -114,3 +124,62 @@ def test_environment_and_url(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.database_url.drivername == "postgresql+asyncpg"
     assert password not in repr(settings)
     assert password not in str(settings.database_url)
+
+
+def test_production_guards_and_trusted_proxies(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("POSTGRES_PASSWORD", "sample")
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("DB_SSL_MODE", "disable")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+    monkeypatch.setenv("DB_SSL_MODE", "require")
+    monkeypatch.setenv("CORS_ORIGINS", '["http://app.example.org"]')
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+    monkeypatch.setenv("CORS_ORIGINS", '["https://app.example.org"]')
+    monkeypatch.setenv("TRUSTED_PROXY_CIDRS", '["10.0.0.0/8"]')
+    cfg = Settings(_env_file=None)
+    assert cfg.trusted_proxy_cidrs == ("10.0.0.0/8",)
+
+
+async def test_validate_public_webhook_blocks_private_dns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+    import socket
+
+    from app.core.config import validate_public_webhook
+
+    loop = asyncio.get_running_loop()
+
+    async def fake_private(
+        host: str, port: int, *, type: int = 0
+    ) -> list[tuple[socket.AddressFamily, socket.SocketKind, int, str, tuple[str, int]]]:
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+
+    monkeypatch.setattr(loop, "getaddrinfo", fake_private)
+    with pytest.raises(ValueError):
+        await validate_public_webhook("https://127.0.0.1.nip.io/hook")
+
+    async def fake_public(
+        host: str, port: int, *, type: int = 0
+    ) -> list[tuple[socket.AddressFamily, socket.SocketKind, int, str, tuple[str, int]]]:
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+
+    monkeypatch.setattr(loop, "getaddrinfo", fake_public)
+    await validate_public_webhook("https://hooks.example.org/hook")
+
+    from app.core.config import build_pinned_webhook_target, resolve_public_webhook
+
+    host, port, pinned = await resolve_public_webhook("https://hooks.example.org:8443/hook?x=1")
+    assert (host, port, pinned) == ("hooks.example.org", 8443, "93.184.216.34")
+    target_url, host_header = build_pinned_webhook_target(
+        "https://hooks.example.org:8443/hook?x=1", host, port, pinned
+    )
+    assert target_url == "https://93.184.216.34:8443/hook?x=1"
+    assert host_header == "hooks.example.org:8443"
+    v6_url, v6_host = build_pinned_webhook_target(
+        "https://hooks.example.org/hook", "hooks.example.org", 443, "2001:db8::1"
+    )
+    assert v6_url == "https://[2001:db8::1]/hook"
+    assert v6_host == "hooks.example.org"

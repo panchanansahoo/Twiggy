@@ -9,6 +9,8 @@ ALIASES = {"peanuts": "peanut", "tree_nuts": "tree_nut", "eggs": "egg", "soya": 
 
 
 def code(value: str) -> str:
+    if not isinstance(value, str):
+        raise ValueError("invalid code")
     key = re.sub(r"[\s_-]+", "_", value.strip().casefold())
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", key):
         raise ValueError("invalid code")

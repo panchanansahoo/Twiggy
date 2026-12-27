@@ -11,7 +11,7 @@ from app.guardrails.budget import MAX_PAISE, MAX_QUANTITY
 from app.guardrails.errors import Code
 from app.schemas.identity import Budget, DietCode, Input, Tags
 
-Version = Annotated[int, Field(strict=True, ge=0)]
+Version = Annotated[int, Field(strict=True, ge=0, le=2_147_483_647)]
 Quantity = Annotated[int, Field(strict=True, ge=1, le=MAX_QUANTITY)]
 SourceId = Annotated[str, Field(pattern=r"^D[0-9]{4}$")]
 

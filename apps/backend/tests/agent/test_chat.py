@@ -536,3 +536,49 @@ async def test_stream_aborts_cleanly_on_internal_failure(
     assert "private internal" not in response.text
     assert '"committed": false' in response.text
     assert "event: order_preview" not in response.text
+
+
+async def test_ndjson_disconnect_releases_claim_and_retires_approval(
+    http: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.agent.mcp_client import MCPClient
+
+    c = Stream(http, await token(http))
+    await c.ask("add D0001")
+    await c.ask("checkout")
+    path = f"/api/conversations/{c.cid}"
+    assert (await http.get(path, headers=c.headers)).json()["pending_confirmation"] == c.mid
+    entered = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def pause(*args: Any, **kwargs: Any) -> None:
+        entered.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(MCPClient, "invoke", pause)
+        ndjson_headers = {**c.headers, "Accept": "application/x-ndjson"}
+        req = asyncio.create_task(
+            http.post(
+                "/api/chat",
+                headers=ndjson_headers,
+                json={"message": "view cart", "conversation_id": c.cid},
+            )
+        )
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        req.cancel()
+        await asyncio.gather(req, return_exceptions=True)
+        await asyncio.wait_for(cancelled.wait(), timeout=5)
+        for _ in range(50):
+            state = (await http.get(path, headers=c.headers)).json()
+            if not state["in_progress"]:
+                break
+            await asyncio.sleep(0.05)
+        assert not state["in_progress"]
+        assert state["pending_confirmation"] is None
+    result = await c.ask("yes", decision=True)
+    assert "order_placed" not in result
+    assert (await http.get("/api/orders", headers=c.headers)).json()["total"] == 0

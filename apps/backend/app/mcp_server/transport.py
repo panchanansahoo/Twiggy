@@ -1,5 +1,6 @@
 """Stateless Streamable HTTP entry point shared with the Commerce principal resolver."""
 
+import asyncio
 from typing import Any
 
 from fastapi import HTTPException, Request
@@ -13,6 +14,8 @@ from app.core.errors import error_response
 from app.db.session import Database
 from app.mcp_server.tools import register_tools
 from app.services.auth import authenticate
+
+MAX_MCP_BODY_BYTES = 262_144
 
 
 class AuthenticatedMCP:
@@ -50,6 +53,15 @@ class AuthenticatedMCP:
         if request.query_params or len(request.headers.getlist("host")) != 1:
             await error_response(400, "BAD_REQUEST", "Invalid MCP request")(scope, receive, send)
             return
+        lengths = request.headers.getlist("content-length")
+        if len(lengths) > 1 or (lengths and not (lengths[0].isascii() and lengths[0].isdigit())):
+            await error_response(400, "BAD_REQUEST", "Invalid MCP request")(scope, receive, send)
+            return
+        if lengths and int(lengths[0]) > MAX_MCP_BODY_BYTES:
+            await error_response(413, "CONTENT_TOO_LARGE", "Request body too large")(
+                scope, receive, send
+            )
+            return
         try:
             async with db.autocommit_sessions() as session:
                 principal = await authenticate(request, session)
@@ -59,6 +71,41 @@ class AuthenticatedMCP:
             )
             await response(scope, receive, send)
             return
+        if request.method == "POST":
+            chunks = bytearray()
+            try:
+                async with asyncio.timeout(15):
+                    while True:
+                        message = await receive()
+                        if message["type"] == "http.disconnect":
+                            return
+                        body = message.get("body", b"")
+                        chunks.extend(body)
+                        if len(chunks) > MAX_MCP_BODY_BYTES:
+                            await error_response(
+                                413, "CONTENT_TOO_LARGE", "Request body too large"
+                            )(scope, receive, send)
+                            return
+                        if not message.get("more_body", False):
+                            break
+            except TimeoutError:
+                await error_response(408, "REQUEST_TIMEOUT", "Request body timed out")(
+                    scope, receive, send
+                )
+                return
+            buffered = bytes(chunks)
+            replayed = False
+
+            async def replay() -> dict[str, Any]:
+                nonlocal replayed
+                if not replayed:
+                    replayed = True
+                    return {"type": "http.request", "body": buffered, "more_body": False}
+                return dict(await receive())
+
+            next_receive: Receive = replay
+        else:
+            next_receive = receive
         # Never pass bearer credentials into protocol handlers or future tool contexts.
         scope = dict(
             scope,
@@ -69,4 +116,4 @@ class AuthenticatedMCP:
                 if k.lower() not in (b"authorization", b"cookie")
             ],
         )
-        await self.manager.handle_request(scope, receive, send)
+        await self.manager.handle_request(scope, next_receive, send)

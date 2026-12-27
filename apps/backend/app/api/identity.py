@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from sqlalchemy import select, update
 
 from app.api.dependencies import Authenticated, Session, protected
@@ -91,9 +91,23 @@ async def confirm_verify_email(data: EmailVerifyConfirm, db: Session) -> None:
 
 
 @public.post("/auth/password-reset/request", status_code=202)
-async def request_password_reset(data: PasswordResetRequest, request: Request, db: Session) -> None:
+async def request_password_reset(
+    data: PasswordResetRequest,
+    request: Request,
+    db: Session,
+    background_tasks: BackgroundTasks,
+) -> None:
     """Send a reset token via EMAIL_WEBHOOK_URL without revealing account existence."""
-    await account_tokens.request_password_reset(db, request.app.state.settings, data.email)
+    queued = await account_tokens.request_password_reset(db, request.app.state.settings, data.email)
+    if queued is not None:
+        url, to_email, raw, expires_at = queued
+        background_tasks.add_task(
+            account_tokens.deliver_password_reset_background,
+            url,
+            to_email=to_email,
+            token=raw,
+            expires_at=expires_at,
+        )
 
 
 @public.post("/auth/password-reset/confirm", status_code=204)

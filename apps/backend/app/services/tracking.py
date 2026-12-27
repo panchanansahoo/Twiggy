@@ -245,14 +245,14 @@ async def details(db: AsyncSession, owner: UUID, order_id: UUID) -> Details:
         )
         effective_cap = (
             order_cap
-            if isinstance(order_cap, int)
-            else (profile_cap if isinstance(profile_cap, int) else None)
+            if type(order_cap) is int
+            else (profile_cap if type(profile_cap) is int else None)
         )
         certificate = SafetyCertificate(
             effective_diet=diet if isinstance(diet, str) else None,
             excluded_allergens=[str(a) for a in excluded] if isinstance(excluded, list) else [],
-            profile_budget_paise=profile_cap if isinstance(profile_cap, int) else None,
-            order_budget_paise=order_cap if isinstance(order_cap, int) else None,
+            profile_budget_paise=profile_cap if type(profile_cap) is int else None,
+            order_budget_paise=order_cap if type(order_cap) is int else None,
             total_paise=order.total_paise,
             fees_paise=fees,
             budget_passed=effective_cap is None or order.total_paise <= effective_cap,

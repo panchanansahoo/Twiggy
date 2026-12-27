@@ -253,3 +253,10 @@ async def test_trust_summary_real_postgres() -> None:
             cases = json.loads(SAFETY_MANIFEST.read_text(encoding="utf-8"))["cases"]
             assert body["safety_cases_total"] == len(cases) > 0
             assert body["safety_cases_passed"] == sum(c["status"] == "PASS" for c in cases) > 0
+
+
+async def test_trust_evaluate_rejects_oversized_allergen_tag() -> None:
+    app = create_app(Settings())
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        res = await c.post("/api/trust/evaluate", json={"user_allergens": ["a" * 65]})
+    assert res.status_code == 422

@@ -168,6 +168,14 @@ def parse(raw: str, selected: str = "auto", previous: str = "en") -> Request:
 
     tag = r"(?:" + TAGS + r")"
     group = rf"{tag}(?: (?:and |or )?{tag})*"
+    unknown_before_allergy = bool(
+        re.search(
+            rf"\b(?!(?:want|show|find|add|remove|order|cart|menu|veg|nonveg|jain|eggetarian|"
+            rf"food|spicy|mild|kam|thoda|and|or|ke|bilkul|se|bina|no|without|avoid|{TAGS})\b)"
+            rf"[a-z]+ {group} (?:ke )?(?:bilkul )?allergy\b",
+            s,
+        )
+    )
     s = re.sub(
         rf"\b(?:{group} (?:ke )?(?:bilkul )?(?:nahi|bina|allergy)"
         rf"|(?:bina|no|without|avoid) {group})\b",
@@ -181,7 +189,8 @@ def parse(raw: str, selected: str = "auto", previous: str = "en") -> Request:
         return Request((text + " " + restrictions).strip(), language, problem)
 
     if (
-        re.search(_NEG, s)
+        unknown_before_allergy
+        or re.search(_NEG, s)
         or ("allergy" in s and not exclude)
         or (exclude and re.search(r"\b(?:and|or)\b", s))
     ):

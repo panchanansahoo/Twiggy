@@ -355,6 +355,25 @@ async def test_unauthorized_sdk_and_http_boundary(url: str) -> None:
         assert duplicate.status_code == 401
         assert (await http.post(url + "/mcp?user_id=ignored")).status_code == 400
         assert (await http.post(url + "/mcp?user_id=ignored", headers=auth)).status_code == 400
+        oversize = await http.post(
+            url + "/mcp",
+            headers={**auth, "Content-Type": "application/json"},
+            content=b"{" + b"a" * 262_144 + b"}",
+        )
+        assert oversize.status_code == 413
+
+        async def huge_chunks() -> AsyncIterator[bytes]:
+            yield b"{"
+            for _ in range(17):
+                yield b" " * 16_384
+            yield b"}"
+
+        chunked = await http.post(
+            url + "/mcp",
+            headers={**auth, "Content-Type": "application/json"},
+            content=huge_chunks(),
+        )
+        assert chunked.status_code == 413
         assert (await http.post(url + "/api/auth/logout", headers=auth)).status_code == 204
         assert (await http.post(url + "/mcp", headers=auth)).status_code == 401
 
@@ -414,3 +433,37 @@ async def test_turn_scoped_mcp_client_asgi_transport(api: FastAPI) -> None:
             second = await client.invoke("search_restaurants", {"limit": 1})
             assert not second.isError
         assert client._session is None
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=api, client=("127.0.0.1", 0)),
+            base_url="http://127.0.0.1:8000",
+            trust_env=False,
+        ) as http:
+            dup_len = await http.post(
+                "/mcp",
+                headers=[
+                    ("Authorization", bearer),
+                    ("Content-Type", "application/json"),
+                    ("Content-Length", "2"),
+                    ("Content-Length", "2"),
+                ],
+                content=b"{}",
+            )
+            assert dup_len.status_code == 400
+            bad_len = await http.post(
+                "/mcp",
+                headers={
+                    "Authorization": bearer,
+                    "Content-Type": "application/json",
+                    "Content-Length": "abc",
+                },
+            )
+            assert bad_len.status_code == 400
+            unicode_len = await http.post(
+                "/mcp",
+                headers=[
+                    (b"authorization", bearer.encode("ascii")),
+                    (b"content-type", b"application/json"),
+                    (b"content-length", b"\xb2"),
+                ],
+            )
+            assert unicode_len.status_code == 400

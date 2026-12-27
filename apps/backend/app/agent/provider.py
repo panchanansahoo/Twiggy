@@ -129,7 +129,7 @@ async def _read_bounded_json(response: httpx.Response, limit: int) -> dict[str, 
     if content_type != "application/json" and not content_type.endswith("+json"):
         raise ValueError("Unexpected provider content type")
     advertised = response.headers.get("content-length")
-    if advertised and advertised.isdigit() and int(advertised) > limit:
+    if advertised and advertised.isascii() and advertised.isdigit() and int(advertised) > limit:
         raise ValueError("Provider response too large")
     buffer = bytearray()
     async for chunk in response.aiter_bytes():

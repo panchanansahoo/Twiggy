@@ -1,12 +1,14 @@
 """Shared, fixed-minute limits for public issuance and authenticated traffic."""
 
 import hmac
+import ipaddress
 import time
 
 from fastapi import Request, Response
 from sqlalchemy import case, delete
 from sqlalchemy.dialects.postgresql import insert
 from starlette.middleware.base import RequestResponseEndpoint
+from starlette.routing import Match
 
 from app.core.config import Settings
 from app.core.errors import error_response
@@ -14,9 +16,40 @@ from app.db.session import Database
 from app.models.identity import RateWindow
 
 
+def _client_ip(request: Request, settings: Settings) -> str:
+    peer = request.client.host if request.client else "unknown"
+    if not settings.trusted_proxy_cidrs or peer == "unknown":
+        return peer
+    try:
+        peer_ip = ipaddress.ip_address(peer)
+    except ValueError:
+        return peer
+    trusted = [ipaddress.ip_network(cidr, strict=False) for cidr in settings.trusted_proxy_cidrs]
+    if not any(peer_ip in net for net in trusted):
+        return peer
+    forwarded = [
+        part.strip()
+        for header in request.headers.getlist("x-forwarded-for")
+        for part in header.split(",")
+        if part.strip()
+    ]
+    for raw in reversed(forwarded):
+        try:
+            hop = ipaddress.ip_address(raw)
+        except ValueError:
+            break
+        if not any(hop in net for net in trusted):
+            return str(hop)
+    return peer
+
+
 async def limit_requests(request: Request, call_next: RequestResponseEndpoint) -> Response:
     path = request.url.path.rstrip("/")
     if not (path.startswith("/api/") or path == "/mcp") or request.method == "OPTIONS":
+        return await call_next(request)
+    if path != "/mcp" and all(
+        route.matches(request.scope)[0] == Match.NONE for route in request.app.router.routes
+    ):
         return await call_next(request)
     settings: Settings = request.app.state.settings
     db: Database = request.app.state.database
@@ -26,6 +59,7 @@ async def limit_requests(request: Request, call_next: RequestResponseEndpoint) -
         "/api/auth/login",
         "/api/auth/signup",
         "/api/auth/refresh",
+        "/api/auth/verify-email/request",
         "/api/auth/verify-email/confirm",
         "/api/auth/password-reset/request",
         "/api/auth/password-reset/confirm",
@@ -39,7 +73,7 @@ async def limit_requests(request: Request, call_next: RequestResponseEndpoint) -
         category = "chat"
         limit = settings.chat_limit_per_minute
 
-    host = request.client.host if request.client else "unknown"
+    host = _client_ip(request, settings)
     key = hmac.digest(
         settings.jwt_secret.get_secret_value().encode(),
         f"rate:{category}:{host}".encode(),

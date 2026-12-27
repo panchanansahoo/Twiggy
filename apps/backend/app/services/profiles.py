@@ -1,15 +1,16 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.preferences import to_paise
 from app.core.security import Passwords, unauthorized
 from app.models.catalog import Allergen, City, Diet, Restaurant
-from app.models.identity import Address, User, UserAllergen, UserProfile
+from app.models.identity import AccountToken, Address, AuthSession, User, UserAllergen, UserProfile
 from app.schemas.identity import EvalProfile, Identity, Profile, ProfilePatch, Signup
 from app.services.auth import Principal
 
@@ -173,8 +174,28 @@ async def patch_profile(
         ):
             raise unauthorized()
         user = await db.get_one(User, owner)
-        user.email = data.email
-        await flush_identity(db)
+        if data.email != user.email:
+            now = datetime.now(UTC)
+            user.email = data.email
+            user.email_verified_at = None
+            await db.execute(
+                update(AccountToken)
+                .where(
+                    AccountToken.user_id == owner,
+                    AccountToken.consumed_at.is_(None),
+                )
+                .values(consumed_at=now)
+            )
+            await db.execute(
+                update(AuthSession)
+                .where(
+                    AuthSession.user_id == owner,
+                    AuthSession.id != principal.session_id,
+                    AuthSession.revoked_at.is_(None),
+                )
+                .values(revoked_at=now, refresh_digest=None)
+            )
+            await flush_identity(db)
     if data.name is not None:
         row.name = data.name
     if data.diet is not None:

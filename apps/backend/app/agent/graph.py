@@ -29,6 +29,7 @@ from app.agent.provider import CircuitOpenError, Proposal, Provider
 from app.agent.state import Choice, Memory, Metrics, Reply
 from app.agent.tool_executor import Executor, Failure
 from app.core.observability import logger
+from app.guardrails import diet
 from app.schemas.orders import Challenge, Declined, Receipt
 
 
@@ -332,6 +333,12 @@ async def validate(s: State, runtime: Runtime[Turn]) -> State:
     for item in items:
         if (
             set(item.allergens).intersection(m.temporary_allergen_restrictions)
+            or (
+                m.temporary_diet_restrictions is not None
+                and not diet.accepts(
+                    m.temporary_diet_restrictions, item.veg_type, item.jain_friendly
+                )
+            )
             or (m.budget is not None and item.price_paise > 100 * m.budget)
             or (
                 m.maximum_eta is not None

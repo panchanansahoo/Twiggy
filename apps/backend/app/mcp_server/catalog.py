@@ -28,9 +28,11 @@ class Filters(Input):
     min_rating: Stars | None = Field(
         default=None, description="Restaurant rating on search, dish rating on menu"
     )
-    max_eta_minutes: int | None = Field(default=None, ge=0, strict=True)
+    max_eta_minutes: int | None = Field(default=None, ge=0, le=2_147_483_647, strict=True)
     spice_level: int | None = Field(default=None, ge=0, le=5, strict=True)
-    exclude_allergens: list[str] = Field(default_factory=list, max_length=32)
+    exclude_allergens: list[Annotated[str, Field(max_length=256)]] = Field(
+        default_factory=list, max_length=32
+    )
     open_now: bool | None = Field(default=None, strict=True)
     limit: int = Field(default=5, ge=1, le=50, strict=True)
     offset: int = Field(default=0, ge=0, le=2147483647, strict=True)
