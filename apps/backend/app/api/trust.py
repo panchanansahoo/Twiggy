@@ -115,9 +115,9 @@ async def trust_summary(db: Session) -> Summary:
     if SAFETY_MANIFEST.is_file():
         try:
             cases = json.loads(SAFETY_MANIFEST.read_text("utf-8")).get("cases", [])
-            if isinstance(cases, list):
+            if isinstance(cases, list) and cases and all(isinstance(c, dict) for c in cases):
                 total_cases = len(cases)
-                passed_cases = sum(1 for c in cases if c.get("status") == "pass")
+                passed_cases = sum(1 for c in cases if c.get("status") == "PASS")
         except (OSError, ValueError):
             pass
     return Summary(

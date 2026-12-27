@@ -1,52 +1,36 @@
-# Twiggy Genie v1.0.0 — Demo script
+# Twiggy Genie walkthrough
 
-Target duration: **5–7 minutes**. Use a running local or deployed stack with PostgreSQL migrated to `0011` and the v1 catalog seeded. All orders, deliveries, and payments are simulated.
+Allow five minutes. Open [Genie](https://twiggy-genie-liart-six.vercel.app/genie) in Chrome, a second browser profile for the friend and the [Safety Lab](https://twiggy-genie-liart-six.vercel.app/trust). All orders are simulated. Use synthetic accounts, mute notifications and keep invite links and tokens off the recording.
 
-## Pre-demo setup
+Check [readiness](https://twiggy-genie-api-eqlf.onrender.com/ready) and [current openings](https://twiggy-genie-api-eqlf.onrender.com/api/trust/summary). Let the free service start. The broadest selection is between 18:00 and 23:00 IST. If all kitchens are closed, show the refusal, run the Lab demonstration and save placement for real opening hours.
 
-1. Confirm `GET /health` returns `{"status":"ok"}` and `GET /ready` returns `{"status":"ready","database":"ok"}`.
-2. Open a fresh browser window at `http://127.0.0.1:3000` (or the deployed Vercel URL).
-3. Keep a second terminal ready to show `POST /api/eval/token` and MCP protocol output without printing bearer tokens.
+## 0:00–1:30 · Order in Hinglish
 
-## Walkthrough
+1. Use a vegetarian profile in Bengaluru with peanuts excluded. Type “Mujhe ₹300 ke andar spicy veg food chahiye.” Expand the search trace. Indicate which returned dish fits the budget and spice level.
+2. Say “Thoda kam spicy dikhao.” Check the retained budget and peanut exclusion. If no dish qualifies, show the unchanged cart and the reason. Let the diner choose whether to change a preference.
+3. Select an eligible dish. Compare the cart to the displayed total. If there is room in the budget, try “Isko do kar do.” Otherwise show the rejected quantity increase and unchanged total.
+4. Ask for checkout. Pause at the preview and show the empty order history. Approve using the on-screen decision. Open the receipt and order tracker. The certificate records checks on declared ingredients. It cannot establish kitchen cross-contact.
 
-### 1. Discovery and dietary safety (1 min)
-- Open `/` and show the Bengaluru guest session, cuisine rail, filters, and restaurant menus.
-- Open `/genie` and send: `Show vegetarian dishes under ₹300`.
-- Point out live **SSE tool activity** (`search_restaurants`) coming from real MCP calls—never simulated model tokens.
-- Demonstrate a dietary/allergen refusal (e.g. adding a peanut dish after saying `Peanut bilkul nahi hona chahiye.`) and show the structured `ALLERGEN_CONFLICT` rejection.
+## 1:30–2:35 · Share a group cart
 
-### 2. Multilingual & voice ordering (1 min)
-- Switch language selector in `/genie` to `Hinglish` or `हिन्दी` and show:
-  - `Mujhe ₹300 ke andar spicy veg food chahiye.`
-  - `Thoda kam spicy dikhao.`
-  - `30 minute ke andar delivery chahiye.`
-  - `Paneer hata ke kuch aur add karo.` (refuses to guess; asks for clarification).
-- Click the microphone button (in Chrome/Edge on localhost/HTTPS) to demonstrate push-to-talk staging an editable transcript—never auto-submitted and never allowed to approve checkout.
-- Highlight the **Play / Pause / Stop** and **Voice toggle** playback controls.
+Open [Groups](https://twiggy-genie-liart-six.vercel.app/groups) and select an open restaurant. Share the expiring link privately with the second profile in the same city. Accept explicitly. Each diner adds an item. Check owner labels, both subtotals and the shared total in both windows. Show that only the host can lock and preview. Check the shared food warning before deciding. A group order leaves the personal cart alone.
 
-### 3. Secure checkout & high-value second approval (1.5 min)
-- Add items totaling **over ₹2,000** (e.g. `add 6 D0001` at `R001`).
-- Request checkout (`Place the order`). Point out the immutable preview showing lines, fees, total, delivery address, warnings, and expiry.
-- Explain that confirmation secrets stay outside model context and approvals bind to the displayed public `message_id`.
-- Approve stage 1 → show the **second approval** prompt requiring exact total confirmation (`> ₹2,000`). No order exists yet.
-- Approve stage 2 → show the synthetic receipt and inline **live SSE order tracker** advancing automatically (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`).
+## 2:35–3:10 · Dictate and review
 
-### 4. Collaborative group food ordering (1 min)
-- Open `/groups` and create a group order with an optional shared allergen exclusion (e.g. `gluten`).
-- Select a restaurant, generate an expiring invitation link, and open `/groups/join?token=...` in a second browser profile/incognito window.
-- Add personal items from both sessions to show **live SSE synchronization**, clear **owner labels**, participant-wise subtotals, combined total, and the honest **shared safety status banner**.
-- Lock the cart as host and show participant isolation (participants cannot lock, preview, or place the order).
+With microphone consent, dictate “Order ka status kya hai?” Edit the staged words, send once and play the response. Dictating “yes” at a preview cannot authorize checkout. If the browser lacks speech support use the keyboard and disclose that the audio demonstration was unavailable.
 
-### 5. Preference memory & reorder safety (45 s)
-- Open `/profile` → **Meal preferences** to show explicit choices and **Clear learned preferences** (preserving receipts).
-- In `/genie`, ask `Order my usual` or `Something like last time but cheaper` and note the separate empty-cart add consent.
+## 3:10–4:10 · Test the boundaries
 
-### 6. External MCP client & evaluation proof (45 s)
-- Call `POST /api/eval/token` and point out it returns **only** `{"token":"..."}` for a fresh isolated owner.
-- Show `docs/MCP_SETUP.md` and `evals/results/README.md` highlighting **0 safety violations across all 7 categories** in both the archived daytime **34/40 live** (`v0.13.0`, `openai/gpt-oss-20b`) and clean late-night **25/40 live** (`251bdeb`, `openai/gpt-oss-120b`) official runs.
-- Show `docs/SAFETY_REPORT.md` (**53/53 safety cases passing** across 125 linked pytest nodes).
+- In the Safety Lab run the prompt injection preset. Point out the ignored description, the declared peanut conflict and zero writes. Edit an input and observe that the previous verdict disappears.
+- Use a sufficiently high budget and try ₹2,000 then ₹2,001. Only the latter needs a second decision. The Lab previews the policy. To show actual placement, use a fresh uncapped guest at an open restaurant, choose a quantity with total above ₹2,000 and verify no receipt exists after the first decision.
+- A returning diner can ask for their usual meal. Only their own delivered history since reset contributes. Adding the proposed meal and paying require distinct actions.
 
-## Closing note
+## 4:10–5:00 · Prove an independent client works
 
-Clearly state what is verified live in the cloud — Vercel frontend, Render backend + `/mcp` (`dep-dco22k740ujc738j07ng`, `f95566e`), Supabase PostgreSQL (`0011`, 31 tables), 16 MCP tools, simulated Mumbai order placement/tracking/cancellation, and live Groq chat (`openai/gpt-oss-120b`) — versus what remains optional or pending (Render Starter to eliminate idle sleep, daytime re-run of the 40-intent eval, `EMAIL_WEBHOOK_URL` for email verification/reset, and dataset redistribution confirmation).
+From the repository root, with a city that has open restaurants, run the [official SDK rehearsal](MCP_SETUP.md). This creates, tracks and cancels one simulated order.
+
+```sh
+uv run --project apps/backend --locked python scripts/verify_deployment.py https://twiggy-genie-api-eqlf.onrender.com --city Bengaluru --simulate-checkout
+```
+
+Show the actual result, [official reports](../evals/results/README.md) and the separate [safety matrix](SAFETY_REPORT.md). Explain one failed case using the [interview guide](INTERVIEW_PREPARATION.md). Keep the timestamp and revision visible.

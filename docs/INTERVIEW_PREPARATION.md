@@ -6,6 +6,16 @@ Twiggy Genie is a safety-critical conversational food ordering platform built wi
 
 ## Key architecture decisions to explain
 
+### Three things to demonstrate
+
+**Who can authorize payment?** In this simulation, the model proposes intent. Commerce binds a short-lived confirmation to the owner, cart version, address and priced lines. The trusted chat host maps the displayed message to the private confirmation. Show how a changed cart invalidates the review and how a retry with the same key returns the same receipt. An external bearer client is responsible for collecting its own human decisions.
+
+**When does Genie ask?** With one selected dish, “make it two” has a clear target. If two cart lines contain paneer, “swap the paneer for something less spicy” needs a question about the source. Once resolved, show milder candidates from the same venue. Selecting one replaces the line at its original quantity. The second interaction authorizes the swap only.
+
+**Which failure led to a change?** The [first live run](../evals/results/20261226T124319061696Z-live/results.csv) stopped at a clarification on intent 1 with no tool calls. The parser was treating constraint words as search terms. Explain the [query cleanup and regression coverage](../evals/results/README.md#fixes-and-limits). The [later run](../evals/results/20261226T124820748043Z-live/results.csv) recorded a ₹272 order after one approval. Several things changed between runs, so avoid attributing the improvement to one edit. The [overnight trace](../evals/results/20261226T184525825936Z-live/tool_traces.jsonl) records a search without a completed checkout. Closed restaurants stay closed and the failure remains in the score.
+
+### Implementation notes
+
 1. **Why MCP sits inside the same deployment on exact `/mcp`?**
    - Both the first-party LangGraph agent and third-party assistants invoke the exact same 16 typed tool handlers over authenticated Streamable HTTP. Zero policy forks, stateless per-request principal resolution, and strict Host/Origin checks.
 2. **Why checkout tools are never model-callable?**

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
@@ -220,15 +220,31 @@ export function TrustLab() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [scenario, setScenario] = useState<Scenario>(PRESETS[0].scenario);
   const [result, setResult] = useState<EvalResult | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const current = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
 
-  async function evaluate(next: Scenario) {
-    setBusy(true);
+  function invalidate() {
+    current.current?.abort();
+    setResult(null);
+    setBusy(false);
     setError("");
+  }
+
+  function evaluate(next: Scenario) {
+    invalidate();
+    setBusy(true);
+    void requestVerdict(next);
+  }
+
+  async function requestVerdict(next: Scenario) {
+    const controller = new AbortController();
+    current.current = controller;
+    const { signal } = controller;
     try {
       const res = await fetch("/api/trust/evaluate", {
         method: "POST",
+        signal,
         headers: {
           "Content-Type": "application/json",
           "X-Twiggy": "web",
@@ -236,11 +252,13 @@ export function TrustLab() {
         body: JSON.stringify(toBody(next)),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setResult((await res.json()) as EvalResult);
+      const verdict = (await res.json()) as EvalResult;
+      if (!signal.aborted) setResult(verdict);
     } catch {
-      setError("Could not evaluate scenario right now. Please try again.");
+      if (!signal.aborted)
+        setError("Could not evaluate scenario right now. Please try again.");
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   }
 
@@ -253,19 +271,11 @@ export function TrustLab() {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => data && setSummary(data as Summary))
       .catch(() => {});
-    fetch("/api/trust/evaluate", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Twiggy": "web",
-      },
-      body: JSON.stringify(toBody(PRESETS[0].scenario)),
-      signal: controller.signal,
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => data && setResult(data as EvalResult))
-      .catch(() => {});
-    return () => controller.abort();
+    void requestVerdict(PRESETS[0].scenario);
+    return () => {
+      controller.abort();
+      current.current?.abort();
+    };
   }, []);
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -327,14 +337,16 @@ export function TrustLab() {
             </p>
           </div>
           <div className="rounded-2xl border bg-card p-4">
-            <p className="text-xs text-muted-foreground">Safety matrix</p>
+            <p className="text-xs text-muted-foreground">Saved regression results</p>
             <p className="mt-1 text-2xl font-extrabold">
-              {summary.safety_cases_total != null
+              {summary.safety_cases_total != null && summary.safety_cases_passed != null
                 ? `${summary.safety_cases_passed}/${summary.safety_cases_total} passed`
-                : "7 categories"}
+                : "See report"}
             </p>
             <p className="text-xs text-muted-foreground">
-              Zero description leaks across 6 cities
+              <a className="underline" href="https://github.com/panchanansahoo/Twiggy/blob/main/docs/SAFETY_REPORT.md">
+                Read the safety report
+              </a>
             </p>
           </div>
         </section>
@@ -365,6 +377,7 @@ export function TrustLab() {
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <form
           onSubmit={onSubmit}
+          onChange={invalidate}
           className="space-y-4 rounded-3xl border bg-card p-6 shadow-xs"
         >
           <h2 className="text-lg font-bold">Scenario inputs</h2>
@@ -635,7 +648,7 @@ export function TrustLab() {
             </>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Run a scenario to inspect every guardrail decision.
+              {busy ? "Checking this scenario…" : "Run this scenario to see the result."}
             </p>
           )}
           <div className="rounded-2xl border bg-muted/30 p-4 text-xs text-muted-foreground">

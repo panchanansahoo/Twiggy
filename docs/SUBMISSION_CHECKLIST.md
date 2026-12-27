@@ -38,13 +38,13 @@ Status is recorded honestly against verified evidence in this workspace. Uncheck
 
 - [x] **Public GitHub repository verified:** `https://github.com/panchanansahoo/Twiggy` (`private: false`, created `2026-12-26T14:15:47Z`, branch `main`). Confirm timestamp against your assessment unlock time.
 - [x] **Supabase PostgreSQL provisioned, migrated & seeded:** `twiggy-genie` (`lkhmnyfszvdoyxqmoiao`, `ap-south-1` Mumbai, PostgreSQL 17.12, `ACTIVE_HEALTHY`). All migrations `0001`–`0011` applied (`alembic_version='0011'`), RLS enabled across all 31 tables (`get_advisors`: 0 WARN/ERROR), and catalog seeded (`120` restaurants, `3,000` dishes, `6` cities).
-- [x] **Vercel frontend deployed & live:** `https://twiggy-genie-liart-six.vercel.app` (`prj_l7rZNDXMJAfxSSAUaEJfQtSJmcpY`, linked to `panchanansahoo/Twiggy` `apps/web` at `f95566e`, `NEXT_PUBLIC_API_BASE_URL=https://twiggy-genie-api-eqlf.onrender.com`). Public smoke checks returned HTTP `200 OK` on `/`, `/genie`, `/status`, and `/groups`, and `POST /api/guest` proxy returned `200` with an HttpOnly cookie.
-- [x] **Render backend + `/mcp` + live Groq LLM verified:** `twiggy-genie-api` (`srv-dcntnbss728c73fe1i00`, free tier, Singapore, URL `https://twiggy-genie-api-eqlf.onrender.com`, deploy `dep-dco22k740ujc738j07ng` on `f95566e`). `GROQ_API_KEY` and `GEMINI_API_KEY` are configured; `scripts/verify_deployment.py --city Mumbai --simulate-checkout --chat` passed with **16 typed tools**, **`Chat mode: groq`** (`openai/gpt-oss-120b`), two-user isolation, and one simulated Mumbai order placed, tracked, and cancelled.
+- [x] [Vercel web application](https://twiggy-genie-liart-six.vercel.app) deployed from the public GitHub repository. The [MCP guide](https://twiggy-genie-liart-six.vercel.app/mcp-guide) renders the external API host.
+- [x] [Render API](https://twiggy-genie-api-eqlf.onrender.com/ready) on the Free plan. The initial Groq check on `f95566e` reported 16 typed tools, provider mode, owner isolation and one simulated Mumbai order placed, tracked and cancelled. See [progress](../PROGRESS.md) for later checks.
 
 ## Pending manual / external actions
 
-- [ ] **Confirm assessment unlock timestamp:** Verify `2026-12-26T14:15:47Z` is after your official assessment unlock time.
+- [x] The public repository was created at 19:45 IST on 26 December, after the stated 21 December cutoff.
 - [ ] **Verify dataset redistribution permissions:** `twiggy_genie_v1/README.md` does not include an explicit open-source redistribution license. Confirm with India AI Open organizers whether raw snapshot files may remain in a public repository; if not, remove `twiggy_genie_v1/` from Git history and direct evaluators to supply their own copy via `scripts/ingest_dataset.py --source <path>`.
-- [ ] **Optional persistent Render plan:** Upgrade `twiggy-genie-api` from free tier to Starter if you want zero cold-start sleep during evaluator access.
-- [ ] **Re-run daytime live LLM evaluation on `f95566e`:** The clean `251bdeb` Groq `gpt-oss-120b` run scored **25/40** because it ran at ~00:15 IST (10 extra venues closed; **0** safety violations). Re-run during `10:00–22:00 IST` to compare directly with the archived `34/40` daytime `v0.13.0` run.
-- [ ] **Record demo video** following [DEMO_SCRIPT.md](DEMO_SCRIPT.md).
+- [x] Keep the existing free plans and separate web and API links. Allow for startup latency after idle periods.
+- [ ] Capture an open-hours live run with provider quota and report its exact revision, separately from the archived 25/40 overnight run.
+- [ ] Rehearse [Hinglish, group ordering and voice](DEMO_SCRIPT.md) on the target device. Microphone permissions and playback require a real hardware check.

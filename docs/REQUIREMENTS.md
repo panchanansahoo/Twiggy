@@ -1,5 +1,7 @@
 # Requirements and traceability
 
+For SR01–SR04 the public Lab distinguishes saved regression results from the current hypothetical policy decision. Only complete personal checkout terms support a personal receipt certificate. The [Lab tests](../apps/backend/tests/test_trust_and_relaxations.py), [group tests](../apps/backend/tests/groups/test_groups.py) and [tracking tests](../apps/backend/tests/orders/test_tracking.py) cover these evidence boundaries.
+
 The engineering brief fixes the initial token contract, transport, tool names, safety rules and stack. The [dataset README](../twiggy_genie_v1/README.md) adds ID preservation, the ETA formula, closed-venue behavior and an M6 evaluation minimum. Sample expectations are evidence for particular conversations. They cannot relax global rules.
 
 [Progress](../PROGRESS.md) tracks implementation through v1.0.0. The [authenticated MCP server](MCP_SETUP.md) exposes eight required tools, four cart edits, three history and preference reads and one atomic meal edit. M numbers refer to [milestones](IMPLEMENTATION_PLAN.md). V numbers identify [verification groups](EVALUATION_PLAN.md#verification-catalog).

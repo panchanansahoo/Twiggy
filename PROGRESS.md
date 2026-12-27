@@ -1,5 +1,13 @@
 # Project progress
 
+## Daytime release checks · 27 December 2026 IST
+
+- All 13 isolated Chrome journeys passed against the production build and a temporary PostgreSQL schema through migration 0011. The scripted model and simulated speech results are separate from provider-backed evaluations.
+
+- Both public services reached `b4fd6c3`. [CI](https://github.com/panchanansahoo/Twiggy/actions/runs/52011389508) passed 451 backend tests with one opt-in skip, 53 safety cases, six SDK checks, nine framework tests, 34 web tests and 13 isolated journeys. The live catalog returned 120 venues and 3,000 dishes across six cities. The first readiness probe failed after idle time, then the API and database recovered. At 09:45 IST no venues were open.
+- The production image now includes the safety register. The Lab counts uppercase `PASS` values, labels saved results and discards stale verdicts. Group and incomplete snapshots no longer produce a personal certificate. The SDK rehearsal retries only the readiness GET during startup.
+- Verification for these changes passed Ruff, strict mypy, 34 targeted PostgreSQL, policy and SDK tests, 11 framework and readiness tests, ESLint, type checking, the 19-page production build and 35 browser checks. See [15 rehearsal scenarios](docs/EVALUATION_PLAN.md#fifteen-rehearsal-scenarios), the [walkthrough](docs/DEMO_SCRIPT.md) and [interview notes](docs/INTERVIEW_PREPARATION.md).
+
 ## Submission rehearsal · 27 December 2026 IST
 
 - **Trust & safety bonus features (no DB migration, 16 MCP tools unchanged):**

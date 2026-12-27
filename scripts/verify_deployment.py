@@ -56,6 +56,28 @@ async def call(client: ClientSession, name: str, **args: Any) -> dict[str, Any]:
     return result.structuredContent
 
 
+async def wait_ready(public: httpx.AsyncClient, *, delay: float = 5) -> None:
+    """Only repeat the read-only probe while a sleeping API starts up."""
+    async with asyncio.timeout(110):
+        for attempt in range(16):
+            if attempt:
+                await asyncio.sleep(delay)
+            try:
+                response = await public.get("/ready", timeout=25)
+            except (httpx.TimeoutException, httpx.NetworkError):
+                continue
+            if response.status_code in {502, 503, 504}:
+                continue
+            check(response.status_code == 200, f"readiness HTTP {response.status_code}")
+            if "application/json" not in response.headers.get("content-type", ""):
+                continue
+            data = response.json()
+            if data.get("status") == "ready" and data.get("database") == "ok":
+                print(f"Readiness verified after {attempt + 1} probe(s).")
+                return
+        raise CheckError("API or database did not become ready")
+
+
 async def verify(base: str, city: str, checkout: bool, chat: bool) -> None:
     parts = urlsplit(base)
     check(
@@ -70,8 +92,7 @@ async def verify(base: str, city: str, checkout: bool, chat: bool) -> None:
         "use an HTTPS API origin or local loopback address",
     )
     async with httpx.AsyncClient(base_url=base, trust_env=False, timeout=100) as public:
-        ready = await public.get("/ready")
-        check(ready.status_code == 200 and ready.json()["database"] == "ok", "readiness")
+        await wait_ready(public)
         check((await public.post("/mcp")).status_code == 401, "missing bearer")
     async with user(base, city) as (http, client), user(base, city) as (other, second):
         denied = await http.post("/mcp", headers={"Origin": "https://invalid.example.org"})

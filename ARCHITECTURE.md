@@ -233,3 +233,7 @@ A descriptive swap can identify several cart lines and several alternatives. Ask
 ### 085. Keep the public API origin explicit
 
 External clients request tokens and connect to Streamable HTTP directly on Render. The web application uses its narrow cookie proxy on Vercel. A direct connection avoids sending MCP bearer credentials through the web host. This requires publishing both addresses and allowing for free-instance startup time.
+
+### 086. Separate receipts, scenario previews and regression evidence
+
+Personal certificates require a personal checkout snapshot with recorded dietary restrictions and budget fields. A group review carries member-specific checks and cannot supply a personal certificate. The Safety Lab runs a hypothetical policy decision without a write. Only the active scenario can display its verdict. The saved regression totals come from the executable safety register bundled with that release. They do not measure the current availability of checkout or inference.

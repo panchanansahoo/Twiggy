@@ -120,6 +120,9 @@ async def test_group_lifecycle_ownership_and_single_cart_isolation(
     order_id = receipt["order_id"]
 
     # Order is a genuine tracked order in /api/orders/{id}/track.
+    details = await client.get(f"/api/orders/{order_id}", headers=host)
+    assert details.status_code == 200
+    assert details.json()["safety_certificate"] is None
     track = await client.get(f"/api/orders/{order_id}/track", headers=host)
     assert track.status_code == 200 and track.json()["status"] == "PLACED"
 

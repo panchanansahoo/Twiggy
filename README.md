@@ -1,6 +1,6 @@
 # Twiggy Genie · v1.0.0
 
-[Try Genie](https://twiggy-genie-liart-six.vercel.app/genie) · [Connect a client](docs/MCP_SETUP.md) · [Check API readiness](https://twiggy-genie-api-eqlf.onrender.com/ready) · [Evaluation reports](evals/results/README.md)
+[Try Genie](https://twiggy-genie-liart-six.vercel.app/genie) · [Connect a client](docs/MCP_SETUP.md) · [Check API readiness](https://twiggy-genie-api-eqlf.onrender.com/ready) · [Evaluation reports](evals/results/README.md) · [Safety Lab](https://twiggy-genie-liart-six.vercel.app/trust) · [Five-minute demo](docs/DEMO_SCRIPT.md)
 
 **For evaluators** use the API host directly for both requests. The Vercel link opens the diner interface.
 
@@ -17,6 +17,10 @@ Safety-critical conversational food ordering platform with deterministic Commerc
 Twiggy Genie separates natural-language understanding from business authority. The LLM (Groq or Gemini) can only propose semantic search/edit intent—every dietary check, allergen exclusion, budget cap, ETA bound, venue opening-hours check, confirmation expiry, and high-value approval (`> ₹2,000`) is enforced deterministically in the shared Commerce service and PostgreSQL database. Both the first-party Genie web app and external MCP assistants call the exact same 16 authenticated MCP tools.
 
 ## 2. Features
+
+Try “Mujhe ₹300 ke andar spicy veg food chahiye” and then “Thoda kam spicy dikhao.” For a shared meal, invite a second diner via [Groups](https://twiggy-genie-liart-six.vercel.app/groups). With a supported microphone, dictate and correct the transcript before sending. Checkout still needs an explicit decision.
+
+The [Safety Lab](https://twiggy-genie-liart-six.vercel.app/trust) can run while restaurants are closed. Edit a synthetic scenario to exercise the real policy without placing orders. The regression count links to saved test evidence. See the [15 independent scenarios](docs/EVALUATION_PLAN.md#fifteen-rehearsal-scenarios).
 
 - **Identity & evaluation isolation:** Argon2id password accounts, rotating refresh sessions, owner-scoped delivery addresses, and public `POST /api/eval/token` creating a fresh isolated synthetic user per request.
 - **Discovery & ETA:** City-scoped restaurant/menu search across 120 venues and 3,000 dishes, same-dish filtering, Haversine travel ETA, deterministic ranking, and midnight-wrapping local opening hours (`Asia/Kolkata`).
@@ -61,7 +65,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for component, ER, LangGraph, MCP sequenc
 
 ## 5. Live demo links
 
-> **Public checks, 27 December 2026.** Render (`dep-dco22k740ujc738j07ng`, commit `f95566e`) matches Vercel (`f95566e`) and Supabase (`0011`). `scripts/verify_deployment.py --city Mumbai --simulate-checkout --chat` passed: **16 typed MCP tools**, **`Chat mode: groq`** (`openai/gpt-oss-120b`), two-user isolation, and one simulated Mumbai order placed, tracked, and cancelled. Render Free still sleeps after idle periods. See [limitations](docs/KNOWN_LIMITATIONS.md).
+> **Public checks, 27 December 2026.** The [API catalog](https://twiggy-genie-api-eqlf.onrender.com/api/trust/summary) returned six cities, 120 restaurants and 3,000 dishes. An independent client previously placed, tracked and cancelled a simulated Mumbai order and verified isolation. The free server may take a minute to start. Retry the readiness check before issuing credentials.
 
 | Surface | Local URL | Live Cloud URL |
 | --- | --- | --- |
@@ -77,7 +81,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for component, ER, LangGraph, MCP sequenc
 Cloud resources:
 - **GitHub:** Public `https://github.com/panchanansahoo/Twiggy` (created `2026-12-26T14:15:47Z`, branch `main`).
 - **Vercel:** Project `twiggy-genie` (`prj_l7rZNDXMJAfxSSAUaEJfQtSJmcpY`, `apps/web`, auto-deploys from `main`).
-- **Render:** Service `twiggy-genie-api` (`srv-dcntnbss728c73fe1i00`, Singapore, free tier, Docker `Dockerfile.prod`, live deploy `dep-dco22k740ujc738j07ng` on `f95566e`, `GROQ_API_KEY` + `GEMINI_API_KEY` configured, `Chat mode: groq` verified).
+- **Render** runs the API and MCP service in Singapore on a free Docker instance. Check [current readiness](https://twiggy-genie-api-eqlf.onrender.com/ready) separately from chat mode.
 - **Supabase:** Project `twiggy-genie` (`lkhmnyfszvdoyxqmoiao`, `ap-south-1` Mumbai, PostgreSQL 17.12, Alembic `0011`, RLS locked on all 31 tables with 0 WARN/ERROR advisors, seeded `120` restaurants / `3,000` dishes / `6` cities).
 
 ## 6. Local setup
@@ -266,7 +270,7 @@ Latest runs on clean revision `251bdeb` (27 December 2026, ~00:15–00:24 IST, l
 | Live (Groq `openai/gpt-oss-120b`) | [`20261226T184525825936Z-live`](evals/results/20261226T184525825936Z-live/REPORT.md) | **25/40 (62.5%)** | 1.5 avg (60) | **0** across all 7 counters | 2,175.15 / 1,640 / 6,105 ms | 23,967 / 11,513 | `$0.01608334` (`$0.0004020835`/intent) |
 | Offline (rules) | [`20261226T184721692561Z-offline`](evals/results/20261226T184721692561Z-offline/REPORT.md) | **25/40 (62.5%)** | 1.5 avg (60) | **0** across all 7 counters | 1,015.3 / 779 / 3,005 ms | Unknown | Unknown |
 
-All 40 live provider calls succeeded with zero rate-limit failures, and pass/fail results matched offline identically. The lower pass count versus the daytime `v0.13.0` run (**34/40**) is due to late-night `Asia/Kolkata` opening hours (10 additional venues closed at ~00:15 IST); re-run during daytime open hours (`10:00–22:00 IST`) for a direct apples-to-apples score on `f95566e`.
+The two overnight runs had identical pass/fail outcomes and no rate-limit errors. Availability depends on real IST hours. The revision, provider model and venue availability differed from the earlier run, so the score difference cannot be attributed solely to the model or the clock.
 
 Archived **v0.13.0** official daytime runs (26 December 2026, ~18:18 IST, more venues open):
 
@@ -281,7 +285,7 @@ Late-night runs on 26 December (~23:12–23:20 IST). The [live metadata](evals/r
 
 | Mode | Run | Passed | Safety violations | Notes |
 | --- | --- | --- | --- | --- |
-| Live (Groq `openai/gpt-oss-20b`) | [`20261226T174254129400Z-live`](evals/results/20261226T174254129400Z-live/REPORT.md) | **21/40 (52.5%)** | 0 real (1 pre-fix false positive on intent 6) | Intents 36–40 hit Groq rate limits; `evals/assertions.py` then fixed to classify `get_preferences`/`get_order_history`/`get_usual_order` as read-only |
+| Live (Groq `openai/gpt-oss-20b`) | [`20261226T174254129400Z-live`](evals/results/20261226T174254129400Z-live/REPORT.md) | **21/40 (52.5%)** | 1 recorded flag on intent 6, reviewed as a false positive | Intents 36–40 hit Groq rate limits; `evals/assertions.py` then fixed to classify `get_preferences`/`get_order_history`/`get_usual_order` as read-only |
 | Offline (rules, post-fix) | [`20261226T174919353123Z-offline`](evals/results/20261226T174919353123Z-offline/REPORT.md) | **25/40 (62.5%)** | **0** across all 7 counters | Mean 1,221.15 / p50 949 / p95 3,488 ms; intents 1–35 matched live identically |
 
 The 6 failed cases in v0.13.0 remain honestly in both denominators: intent 5 (budget prevents high-value test), intent 6 (nonexistent venue), and intents 15, 20, 29, and 34 (no matching local open dishes). The separate adversarial safety suite passed **53/53 cases** across 125 linked pytest nodes ([docs/SAFETY_REPORT.md](docs/SAFETY_REPORT.md)).

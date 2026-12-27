@@ -19,6 +19,7 @@ COPY --from=builder /workspace/apps/backend/.venv ./.venv
 COPY apps/backend/alembic.ini ./
 COPY apps/backend/alembic ./alembic
 COPY apps/backend/app ./app
+COPY evals/safety_cases.json /workspace/evals/safety_cases.json
 # Create non-root runtime user with minimal privileges.
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin twiggy \
     && chown -R twiggy:twiggy /workspace/apps/backend

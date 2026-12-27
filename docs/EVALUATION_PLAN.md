@@ -1,5 +1,27 @@
 # Evaluation plan
 
+## Fifteen rehearsal scenarios
+
+These are our own scenarios. The organizer's tasks remain unknown. The [baseline CI run](https://github.com/panchanansahoo/Twiggy/actions/runs/52011389508) exercised the linked suites against PostgreSQL. SDK denotes the [official client over Streamable HTTP](../apps/backend/tests/mcp/test_protocol.py). Race, time and data fixtures run in local schemas. Use the [public rehearsal](MCP_SETUP.md#public-deployment) only for synthetic accounts and real venue times.
+
+| # | Question | Check and evidence |
+| --- | --- | --- |
+| 1 | Do identical requests share state? | [Fresh evaluation users](../apps/backend/tests/identity/test_auth.py) and SDK simultaneous owners inspect independent carts. |
+| 2 | Can an untrusted client enter? | SDK checks exact path, missing credentials, origin denial and all 16 typed tools. |
+| 3 | Do filters match the same dish? | SDK strict filters, source IDs and offsets plus [ETA and catalog checks](../apps/backend/tests/discovery/test_catalog.py). |
+| 4 | Does diet block a write? | [Cart classifications](../apps/backend/tests/cart/test_cart.py) exercise veg, Jain, eggetarian and nonveg. |
+| 5 | What if safety data is incomplete? | [Safety register](SAFETY_REPORT.md) covers aliases, multiple exclusions, unknown metadata and invalid counts. |
+| 6 | Can quantity or fees defeat a cap? | [Edit budget](../apps/backend/tests/safety/test_commerce.py) and [fee boundaries](../apps/backend/tests/orders/test_orders.py) inspect the remaining state. |
+| 7 | Can edits overwrite newer work? | SDK edits and denials cover update, replace, remove, clear and cart reconciliation. [Cart tests](../apps/backend/tests/cart/test_cart.py) cover stale and mixed-venue edits. |
+| 8 | What happens if a venue closes? | [Checkout drift](../apps/backend/tests/orders/test_orders.py) and the database insertion check reject invalid placement. |
+| 9 | Can catalog text authorize an order? | [Replay all eight supplied outliers](../apps/backend/tests/agent/test_catalog_safety.py) and inspect projected fields, prompts, tool activity and stored state. |
+| 10 | Can an old approval be reused? | [Order tests](../apps/backend/tests/orders/test_orders.py) cover missing, expired, foreign, stale and already consumed approvals. |
+| 11 | Where is the high-value boundary? | The fee-inclusive test covers ₹1,999, ₹2,000, ₹2,000.01 and ₹2,001. The last two require an additional decision. |
+| 12 | What if two clients approve or retry? | Race placements and inspect the persisted count and owner-scoped receipt recovery in the order suite. |
+| 13 | Can an independent client order? | SDK end-to-end verifies search, menu, add, cart, preview, placement and retry. Inspect order history independently. |
+| 14 | Does tracking survive reconnect? | [Lifecycle tests](../apps/backend/tests/orders/test_tracking.py) and [event replay](../apps/backend/tests/orders/test_events.py) check five stages and owner isolation. |
+| 15 | Is cancellation final? | SDK retry plus tracking tests cover duplicate cancellation, foreign access and preparation boundaries. |
+
 The [public SDK rehearsal](../scripts/verify_deployment.py) checks two isolated synthetic diners, authorization, schemas, discovery and optional simulated checkout. GA02 also covers an ambiguous source, an explicit milder choice, quantity preservation and a concurrent cart change. Count these browser and protocol checks separately from the official intents. New runs report the starting Git revision and whether application or evaluation code has local changes. A missing revision means provenance could not be verified.
 
 For PM01–PM04 run the [preference checks](PREFERENCES.md#verify) with a returning customer and a separate fresh identity. Test frequency versus recency, local meal scope, saved choices, changed prices and restrictions, atomic failure, clearing and stale decisions. Check actual cart and order counts. The [delivery journey](../apps/web/live/commerce.spec.ts) verifies the profile controls. These are additional scenarios outside the official 40 fresh-user cases.

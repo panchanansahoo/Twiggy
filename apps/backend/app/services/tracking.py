@@ -143,7 +143,17 @@ async def details(db: AsyncSession, owner: UUID, order_id: UUID) -> Details:
         )
     )
     certificate: SafetyCertificate | None = None
-    if confirmation is not None:
+    # A group review stores member-specific checks, not one diner's diet and budget.
+    # Do not infer personal guarantees from missing or historical terms.
+    if (
+        confirmation is not None
+        and isinstance(confirmation.snapshot, dict)
+        and "group_id" not in confirmation.snapshot
+        and isinstance(confirmation.snapshot.get("diet"), str)
+        and isinstance(confirmation.snapshot.get("excluded_allergens"), list)
+        and "profile_budget_paise" in confirmation.snapshot
+        and "order_budget_paise" in confirmation.snapshot
+    ):
         snap = confirmation.snapshot or {}
         diet = snap.get("diet")
         excluded = snap.get("excluded_allergens")

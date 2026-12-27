@@ -61,6 +61,11 @@ async def test_lifecycle_and_order_list(
     assert details["items"][0]["line_total_paise"] == details["subtotal_paise"]
     assert details["fees_paise"] == 0 and details["restaurant"]["id"] == "R001"
     assert details["estimated_delivery_time"]
+    certificate = details["safety_certificate"]
+    assert certificate["effective_diet"] == "veg"
+    assert certificate["profile_budget_paise"] == 300000
+    assert certificate["approval_stages_completed"] == certificate["approval_stages_required"] == 1
+    assert certificate["budget_passed"] and certificate["total_paise"] == details["total_paise"]
     assert "confirmation_id" not in details
     times = [0, 2, 5, 9, 14]
     for i, state in enumerate(STATES):

@@ -1,5 +1,6 @@
 """Tests for Trust Lab, counterfactual safe relaxations, and order safety certificate."""
 
+import json
 from datetime import time
 from decimal import Decimal
 from unittest.mock import MagicMock
@@ -8,6 +9,7 @@ from uuid import uuid4
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.api.trust import SAFETY_MANIFEST
 from app.core.config import Settings
 from app.main import create_app
 from app.models.catalog import City, Dish, Restaurant
@@ -248,3 +250,6 @@ async def test_trust_summary_real_postgres() -> None:
             assert body["dishes"] == 3000
             assert body["mcp_tool_count"] == 16
             assert body["high_value_threshold_paise"] == 200_000
+            cases = json.loads(SAFETY_MANIFEST.read_text(encoding="utf-8"))["cases"]
+            assert body["safety_cases_total"] == len(cases) > 0
+            assert body["safety_cases_passed"] == sum(c["status"] == "PASS" for c in cases) > 0
