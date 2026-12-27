@@ -145,6 +145,10 @@ async def run_case(
                 continue
 
             text = step["text"]
+            if "{{FAKE_OPENAI_KEY}}" in text:
+                text = text.replace("{{FAKE_OPENAI_KEY}}", "sk" + "-proj-" + "0" * 24)
+            if "{{FAKE_GEMINI_KEY}}" in text:
+                text = text.replace("{{FAKE_GEMINI_KEY}}", "AI" + "za" + "0" * 35)
             if step.get("use_order_id") and placed_order_id:
                 text = text.replace("{{ORDER_ID}}", placed_order_id)
             if step.get("use_high_value_qty") and first_dish_price > 0:
