@@ -1,12 +1,22 @@
 """Consent-gated alternative recommendation regressions through real LangGraph and MCP."""
 
 import pytest
+import pytest_asyncio
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from tests.agent.test_chat import Chat, http, token
+from tests.schedule import open_active_venues
 
 __all__ = ["http"]
 pytestmark = pytest.mark.integration
+
+
+@pytest_asyncio.fixture(scope="module", loop_scope="module", autouse=True)
+async def alternatives_menu(seeded_engine: AsyncEngine) -> None:
+    # Mumbai and Chennai venues are all closed from 02:00-10:00 IST; keep active
+    # venues open in this disposable schema so consent recovery runs at any hour.
+    await open_active_venues(seeded_engine)
 
 
 @pytest.mark.parametrize(
