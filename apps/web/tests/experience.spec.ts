@@ -428,37 +428,45 @@ test("truncated SSE never enables decisions or replays messages", async ({
 test("guest 503 wake-up shows a cold-start message distinct from offline errors", async ({
   page,
 }) => {
-  await page.route("**/api/guest", (route) =>
-    route.fulfill({
-      status: 503,
-      json: { error: { code: "BACKEND_STARTING" } },
-    }),
-  );
+  let step: "json503" | "html503" | "abort" = "json503";
+  let guestCalls = 0;
+  await page.route("**/api/guest", (route) => {
+    guestCalls++;
+    if (step === "json503") {
+      return route.fulfill({
+        status: 503,
+        json: { error: { code: "BACKEND_STARTING" } },
+      });
+    }
+    if (step === "html503") {
+      return route.fulfill({
+        status: 503,
+        contentType: "text/html",
+        body: "<h1>Starting</h1>",
+      });
+    }
+    return route.abort();
+  });
   await page.goto("/");
+  await expect.poll(() => guestCalls).toBe(1);
   await expect(
     page.getByText(
       "Waking up Twiggy’s server — please wait ~1 min and retry.",
     ),
   ).toBeVisible();
 
-  await page.unroute("**/api/guest");
-  await page.route("**/api/guest", (route) =>
-    route.fulfill({
-      status: 503,
-      contentType: "text/html",
-      body: "<h1>Starting</h1>",
-    }),
-  );
+  step = "html503";
   await page.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => guestCalls).toBe(2);
   await expect(
     page.getByText(
       "Waking up Twiggy’s server — please wait ~1 min and retry.",
     ),
   ).toBeVisible();
 
-  await page.unroute("**/api/guest");
-  await page.route("**/api/guest", (route) => route.abort());
+  step = "abort";
   await page.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => guestCalls).toBe(3);
   await expect(
     page.getByText("Couldn’t reach Twiggy. Check your connection and try again."),
   ).toBeVisible();
