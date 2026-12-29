@@ -5,7 +5,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiBase } from "@/lib/api";
 import {
   ArrowRight,
   Check,
@@ -31,9 +30,9 @@ import {
   explain,
   quantity,
 } from "@/lib/shop";
-import { Button, buttonVariants } from "./ui/button";
+import { Button } from "./ui/button";
 import { useShop } from "@/app/providers";
-import { CopyButton, Notice, Dialog, Skeleton } from "./common";
+import { Notice, Dialog, Skeleton } from "./common";
 import { SignIn } from "./frame";
 import { Spark } from "./brand";
 import { MealMemory } from "./meal-memory";
@@ -682,87 +681,6 @@ export function Addresses() {
           </div>
         </Dialog>
       )}
-    </main>
-  );
-}
-
-export function Guide() {
-  const tokenPayload = JSON.stringify(
-    {
-      city: "Bengaluru",
-      diet: "veg",
-      allergens: ["peanuts"],
-      budget: 500,
-    },
-    null,
-    2,
-  );
-  const mcpUrl = `${apiBase}/mcp`;
-  const inspectorCmd = `npx @modelcontextprotocol/inspector@2.20.0 --server-url ${mcpUrl} --transport http`;
-  return (
-    <main className="guide block-card">
-      <div className="brand-icon">
-        <Cable />
-      </div>
-      <h1>Connect to Twiggy</h1>
-      <p>
-        Connect directly to the Commerce API with a Streamable HTTP client.
-        All orders are simulated.
-      </p>
-      <h2>1. Get a private session</h2>
-      <p>
-        Send the JSON profile below with <code>Content-Type: application/json</code>.
-        Each request starts a separate guest account with an empty cart.
-      </p>
-      <div className="code-block">
-        <pre aria-label="Token endpoint">POST {apiBase}/api/eval/token</pre>
-        <CopyButton
-          value={`${apiBase}/api/eval/token`}
-          label="Copy URL"
-          className="code-copy"
-        />
-      </div>
-      <div className="code-block">
-        <pre>{tokenPayload}</pre>
-        <CopyButton value={tokenPayload} label="Copy JSON" className="code-copy" />
-      </div>
-      <h2>2. Connect your client</h2>
-      <p>
-        Use this exact endpoint with no trailing slash. You can also run MCP Inspector locally.
-      </p>
-      <div className="code-block">
-        <pre aria-label="MCP endpoint">{mcpUrl}</pre>
-        <CopyButton value={mcpUrl} label="Copy URL" className="code-copy" />
-      </div>
-      <div className="code-block">
-        <pre>{inspectorCmd}</pre>
-        <CopyButton value={inspectorCmd} label="Copy cmd" className="code-copy" />
-      </div>
-      <p>
-        Set the Authorization header to <code>Bearer &lt;token&gt;</code> using
-        your private token. Keep credentials out of chats and URLs.
-      </p>
-      <h2>3. Review your previous meals</h2>
-      <p>
-        Use <code>get_order_history</code> for receipts,{" "}
-        <code>get_preferences</code> for patterns and{" "}
-        <code>get_usual_order</code> for current prices. A suggestion needs a
-        separate decision before adding it to your cart.
-      </p>
-      <h2>4. Explore the menu</h2>
-      <p>
-        List tools, then call <code>search_restaurants</code> and{" "}
-        <code>get_menu</code>. Check the current cart with{" "}
-        <code>view_cart</code>.
-      </p>
-      <Notice>
-        Only use checkout tools in a trusted approval interface. Never send
-        approval IDs to a model. Orders above ₹2,000 require a separate second
-        decision.
-      </Notice>
-      <Link href="/genie" className={buttonVariants()}>
-        Ask Genie
-      </Link>
     </main>
   );
 }
