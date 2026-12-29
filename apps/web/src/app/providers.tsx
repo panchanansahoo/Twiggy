@@ -23,6 +23,7 @@ type Shop = {
   profile?: Profile | null;
   changeUser: (profile: Profile | null) => void;
   pending: boolean;
+  waking: boolean;
   error: string;
   offline: boolean;
   cart?: Cart;
@@ -42,6 +43,10 @@ const Store = createContext<Shop | null>(null);
 export function useShop() {
   return useContext(Store)!;
 }
+
+const isWakingError = (error: unknown) =>
+  (error instanceof Problem && error.code === "BACKEND_STARTING") ||
+  (error instanceof Error && error.name === "TimeoutError");
 
 function Session({ children }: { children: ReactNode }) {
   const db = useQueryClient();
@@ -63,10 +68,7 @@ function Session({ children }: { children: ReactNode }) {
       ),
     enabled: path !== "/status",
     // Only the read-only session check can retry while the server wakes.
-    retry: (failures, error) =>
-      failures < 8 &&
-      ((error instanceof Problem && error.code === "BACKEND_STARTING") ||
-        error.name === "TimeoutError"),
+    retry: (failures, error) => failures < 8 && isWakingError(error),
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 12_000),
   });
   function changeUser(user: Profile | null) {
@@ -187,6 +189,8 @@ function Session({ children }: { children: ReactNode }) {
     setDrawer,
     offline,
     pending: auth.isPending || boot.isFetching,
+    waking:
+      auth.isPending && auth.failureCount > 0 && isWakingError(auth.failureReason),
     error:
       expired && !profile && path !== "/login" && path !== "/signup"
         ? "Session expired. Sign in again."

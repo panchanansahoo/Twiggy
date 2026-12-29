@@ -10,6 +10,7 @@ import {
   Compass,
   ReceiptText,
   WifiOff,
+  Loader2,
   Check,
   Users,
   ShieldCheck,
@@ -108,23 +109,36 @@ export function Location() {
   );
 }
 
-function StartupNotice() {
+function StartupNotice({ waking }: { waking: boolean }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), 4000);
     return () => clearTimeout(timer);
   }, []);
-  return slow ? (
+  if (!waking && !slow) return null;
+  return (
     <div role="status" className="offline">
-      Connecting to Twiggy. The first visit can take about a minute.
+      <Loader2 size={16} className="animate-spin" aria-hidden />
+      {waking
+        ? "Waking up Twiggy’s server. The first visit can take about a minute."
+        : "Connecting to Twiggy…"}
     </div>
-  ) : null;
+  );
 }
 
 export function Frame({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { profile, pending, offline, error, drawer, setDrawer, cart, reload } =
-    useShop();
+  const {
+    profile,
+    pending,
+    waking,
+    offline,
+    error,
+    drawer,
+    setDrawer,
+    cart,
+    reload,
+  } = useShop();
   if (path === "/status") return children;
   const chat = path === "/genie";
   const member = profile && !profile.is_evaluation;
@@ -177,7 +191,7 @@ export function Frame({ children }: { children: ReactNode }) {
           </div>
         </header>
       )}
-      {pending && !offline && !error && <StartupNotice />}
+      {pending && !offline && !error && <StartupNotice waking={waking} />}
       {offline && (
         <div role="alert" className="offline">
           <WifiOff size={16} /> You’re offline. Changes need a connection.

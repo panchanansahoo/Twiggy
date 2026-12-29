@@ -104,3 +104,34 @@ test("startup stops after bounded read retries without issuing a guest POST", as
   expect(reads).toBe(9);
   expect(guests).toBe(0);
 });
+
+test("wake-up notice appears only on BACKEND_STARTING and stays lighter when slow", async ({ page }) => {
+  await page.clock.install();
+  let mode: "slow" | "starting" = "slow";
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/session", async (route) => {
+    if (mode === "slow") {
+      await hold;
+      return route.fulfill({ status: 200, json: null });
+    }
+    return route.fulfill({ status: 503, json: { error: { code: "BACKEND_STARTING" } } });
+  });
+  await page.route("**/api/guest", (route) => route.abort());
+  try {
+    await page.goto("/login");
+    await page.clock.fastForward(4_100);
+    await expect(page.getByRole("status")).toContainText("Connecting to Twiggy…");
+    await expect(page.getByText(/take about a minute/)).toHaveCount(0);
+    release();
+    mode = "starting";
+    await page.goto("/login");
+    await expect(page.getByRole("status")).toContainText(
+      "Waking up Twiggy’s server. The first visit can take about a minute.",
+    );
+  } finally {
+    release();
+  }
+});
