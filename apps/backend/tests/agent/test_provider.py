@@ -498,7 +498,7 @@ async def test_drain_owner_deletes_requeues_failures_and_bounds_batch() -> None:
     pending = deque(owners)
     store = AsyncMock()
     store.enabled = True
-    results = [True, False, RuntimeError("boom"), True, True]
+    results: list[bool | Exception] = [True, False, RuntimeError("boom"), True, True]
 
     async def side_effect(owner: object) -> bool:
         outcome = results.pop(0)

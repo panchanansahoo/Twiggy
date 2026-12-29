@@ -6,7 +6,7 @@ test("group orders UI supports creation, invite link, and safe join landing", as
   page,
 }) => {
   await page.goto("/groups");
-  await expect(page.getByRole("heading", { name: /Group orders/i })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Group orders", exact: true })).toBeVisible({
     timeout: 30000,
   });
   await page.getByLabel("Group name").fill("UI Test Lunch");
@@ -44,7 +44,7 @@ test("two isolated users sync via SSE on join and edit rules works", async ({
 
   try {
     await hostPage.goto("/groups");
-    await expect(hostPage.getByRole("heading", { name: /Group orders/i })).toBeVisible({
+    await expect(hostPage.getByRole("heading", { name: "Group orders", exact: true })).toBeVisible({
       timeout: 30000,
     });
     await hostPage.getByLabel("Group name").fill("Multi Context Lunch");
