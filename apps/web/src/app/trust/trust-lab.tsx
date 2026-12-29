@@ -312,11 +312,11 @@ export function TrustLab() {
           <div className="rounded-2xl border border-[#e7dfd4] bg-[#fffdfb] p-4 shadow-[0_4px_14px_rgba(62,28,8,0.045)]">
             <p className="text-xs font-semibold text-muted-foreground">Catalog coverage</p>
             <p className="mt-1 text-2xl font-extrabold tabular-nums">
-              {summary.restaurants} venues · {summary.dishes.toLocaleString()}
+              {summary.restaurants} venues
             </p>
             <p className="text-xs text-muted-foreground tabular-nums">
-              {summary.cities} cities · {summary.open_now_restaurants} open now
-              (IST)
+              {summary.dishes.toLocaleString()} dishes · {summary.cities} cities ·{" "}
+              {summary.open_now_restaurants} open now (IST)
             </p>
           </div>
           <div className="rounded-2xl border border-[#e7dfd4] bg-[#fffdfb] p-4 shadow-[0_4px_14px_rgba(62,28,8,0.045)]">
@@ -365,6 +365,7 @@ export function TrustLab() {
               key={preset.id}
               type="button"
               variant="outline"
+              className="gap-1.5 rounded-full px-3 text-[13px]"
               onClick={() => {
                 setScenario(preset.scenario);
                 void evaluate(preset.scenario);

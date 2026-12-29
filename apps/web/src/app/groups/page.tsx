@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Users, Plus, Link2, ArrowRight } from "lucide-react";
+import { Users, Plus, Link2, ArrowRight, ShieldCheck, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Notice, Skeleton } from "@/components/common";
 import { useShop } from "@/app/providers";
@@ -134,7 +134,7 @@ export default function GroupsPage() {
               onChange={(e) => setTitle(e.target.value)}
             />
           </label>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 lg:grid-cols-2">
             <label className="block space-y-1">
               <span className="text-sm font-semibold">
                 Shared diet (optional)
@@ -198,30 +198,71 @@ export default function GroupsPage() {
           </Button>
         </form>
 
-        <form onSubmit={onJoin} className="block-card space-y-4">
-          <h2 className="flex items-center gap-2 text-xl font-bold">
-            <Link2 size={20} /> Join with an invite
-          </h2>
-          <p className="muted text-sm">
-            Paste the invitation link or token shared by the group host. You
-            must be in the same city as the group order.
-          </p>
-          <label className="block space-y-1">
-            <span className="text-sm font-semibold">
-              Invitation link or token
-            </span>
-            <input
-              id="group-invite-input"
-              name="invite_token"
-              className="min-h-10 w-full rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-2 text-sm focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
-              placeholder="https://.../groups/join#token=..."
-              value={inviteInput}
-              onChange={(e) => setInviteInput(e.target.value)}
-            />
-          </label>
-          <Button type="submit" variant="outline" disabled={busy}>
-            Join group
-          </Button>
+        <form onSubmit={onJoin} className="block-card flex flex-col gap-4">
+          <div className="space-y-4">
+            <h2 className="flex items-center gap-2 text-xl font-bold">
+              <Link2 size={20} /> Join with an invite
+            </h2>
+            <p className="muted text-sm">
+              Paste the invitation link or token shared by the group host. You
+              must be in the same city as the group order.
+            </p>
+            <label className="block space-y-1">
+              <span className="text-sm font-semibold">
+                Invitation link or token
+              </span>
+              <input
+                id="group-invite-input"
+                name="invite_token"
+                className="min-h-10 w-full rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-2 text-sm focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
+                placeholder="https://.../groups/join#token=..."
+                value={inviteInput}
+                onChange={(e) => setInviteInput(e.target.value)}
+              />
+            </label>
+            <Button type="submit" variant="outline" disabled={busy}>
+              Join group
+            </Button>
+          </div>
+
+          <div className="mt-auto space-y-3 rounded-2xl border border-[#e7dfd4] bg-[#faf5ed] p-4 text-sm">
+            <h3 className="font-bold text-[#1b1612]">How group orders work</h3>
+            <ul className="space-y-2.5 text-[#4f3f33]">
+              <li className="flex items-start gap-2.5">
+                <Link2
+                  size={16}
+                  className="mt-0.5 shrink-0 text-[#b43608]"
+                  aria-hidden
+                />
+                <span>
+                  <strong className="text-[#1b1612]">One shared link</strong> —
+                  invite teammates in the same delivery city to add their dishes.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <ShieldCheck
+                  size={16}
+                  className="mt-0.5 shrink-0 text-[#b43608]"
+                  aria-hidden
+                />
+                <span>
+                  <strong className="text-[#1b1612]">Everyone stays safe</strong>{" "}
+                  — each member’s diet and allergen rules are checked together.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <Lock
+                  size={16}
+                  className="mt-0.5 shrink-0 text-[#b43608]"
+                  aria-hidden
+                />
+                <span>
+                  <strong className="text-[#1b1612]">Host checkout</strong> — the
+                  host locks the cart, previews the exact total, and confirms.
+                </span>
+              </li>
+            </ul>
+          </div>
         </form>
       </div>
 

@@ -351,9 +351,10 @@ function AccountAside({ profile }: { profile: Profile }) {
         <Spark />
       </div>
       <h2>{profile.is_evaluation ? "Guest" : profile.name}</h2>
-      <p className="muted mb-5">
-        {profile.email || "Temporary session"} · {profile.city}
-      </p>
+      <div className="muted mb-5 space-y-0.5 text-sm">
+        <p className="break-words">{profile.email || "Temporary session"}</p>
+        <p>{profile.city}</p>
+      </div>
       <Link
         className="row-btn"
         href="/profile"

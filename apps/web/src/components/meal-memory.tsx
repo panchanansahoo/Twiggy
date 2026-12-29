@@ -310,14 +310,14 @@ export function MealMemory({ owner }: { owner: string }) {
           Add soft preferences like “Loves dosa” or “Dislikes mushrooms”. Diet,
           allergens, and budget limits must be saved in your Profile above.
         </p>
-        <form className="grid gap-2.5 sm:grid-cols-4" onSubmit={addNote}>
+        <form className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4" onSubmit={addNote}>
           <input
             name="note"
             maxLength={240}
             required
-            placeholder="e.g. Likes South Indian for breakfast"
+            placeholder="e.g. Loves dosa for dinner"
             aria-label="Preference note"
-            className="min-h-10 rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-2 text-sm sm:col-span-4 focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
+            className="min-h-10 rounded-xl border border-[#d9cfc2] bg-[#fffdfb] px-3 py-2 text-sm sm:col-span-2 lg:col-span-4 focus:border-[#d6420c] focus:outline-none focus:ring-2 focus:ring-[#f65d21]/20"
           />
           <select
             name="polarity"

@@ -90,32 +90,34 @@ export function Orders() {
         {list.orders.map((order) => (
           <li key={order.order_id}>
             <button
-              className="flex min-h-24 w-full items-center gap-4 p-5 text-left transition hover:bg-[#fff6ed] focus-visible:-outline-offset-4 sm:p-6"
+              className="flex min-h-24 w-full flex-col items-stretch gap-3 p-5 text-left transition hover:bg-[#fff6ed] focus-visible:-outline-offset-4 sm:flex-row sm:items-center sm:gap-4 sm:p-6"
               onClick={() => setSelected(order.order_id)}
             >
-              <div className="min-w-0 grow space-y-1.5">
-                <p className="truncate text-base font-bold text-[#1b1612]">
+              <div className="min-w-0 grow space-y-1">
+                <p className="text-base font-bold text-[#1b1612] sm:truncate">
                   <bdi>{order.restaurant.name}</bdi>
                 </p>
                 <p className="text-xs font-medium text-muted-foreground tabular-nums">
                   {stamp(order.placed_at)} IST
                 </p>
               </div>
-              <div className="space-y-1.5 text-right">
-                <p
-                  className={
-                    order.status === "CANCELLED"
-                      ? "inline-flex rounded-full bg-[#f5efe6] px-2.5 py-0.5 text-xs font-bold text-[#5e564e]"
-                      : "inline-flex rounded-full bg-[#e7f6ec] px-2.5 py-0.5 text-xs font-bold text-[#146331]"
-                  }
-                >
-                  {labels[order.status]}
-                </p>
-                <p className="text-sm font-extrabold text-[#1b1612] tabular-nums">
-                  {rupees(order.total_paise)}
-                </p>
+              <div className="flex items-center justify-between gap-3 sm:justify-end sm:gap-4">
+                <div className="flex items-center gap-3 sm:flex-col sm:items-end sm:gap-1.5">
+                  <p
+                    className={
+                      order.status === "CANCELLED"
+                        ? "inline-flex rounded-full bg-[#f5efe6] px-2.5 py-0.5 text-xs font-bold text-[#5e564e]"
+                        : "inline-flex rounded-full bg-[#e7f6ec] px-2.5 py-0.5 text-xs font-bold text-[#146331]"
+                    }
+                  >
+                    {labels[order.status]}
+                  </p>
+                  <p className="text-sm font-extrabold text-[#1b1612] tabular-nums">
+                    {rupees(order.total_paise)}
+                  </p>
+                </div>
+                <ArrowRight className="size-4 shrink-0 text-[#b43608]" aria-hidden />
               </div>
-              <ArrowRight className="size-4 shrink-0 text-[#b43608]" aria-hidden />
             </button>
           </li>
         ))}

@@ -1700,10 +1700,19 @@ body > main:not(.genie) {
   padding-right: 50px;
 }
 .account-layout {
-  grid-template-columns: 30% minmax(0, 1fr);
+  grid-template-columns: minmax(256px, 30%) minmax(0, 1fr);
   gap: 28px;
   align-items: start;
   overflow-wrap: anywhere;
+}
+@media (max-width: 860px) {
+  .account-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .account-layout section {
+    grid-row: 1;
+  }
 }
 .account-layout aside svg {
   width: 18px;
