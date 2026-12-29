@@ -44,6 +44,14 @@ jobs:
       - name: Verify the evaluation framework without a hosted model
         run: uv run --project apps/backend python -m pytest -c apps/backend/pyproject.toml evals -q
 
+      - name: Cache Next.js build
+        uses: actions/cache@v5
+        with:
+          path: apps/web/.next/cache
+          key: ${{ runner.os }}-nextjs-${{ hashFiles('apps/web/package-lock.json') }}-${{ hashFiles('apps/web/src/**', 'apps/web/next.config.*', 'apps/web/tsconfig.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-${{ hashFiles('apps/web/package-lock.json') }}-
+
       - name: Check and build web
         working-directory: apps/web
         run: |
@@ -114,6 +122,14 @@ jobs:
           curl -fsS http://127.0.0.1:8000/health
           curl -fsS http://127.0.0.1:8000/ready
 
+      - name: Cache Next.js build
+        uses: actions/cache@v5
+        with:
+          path: apps/web/.next/cache
+          key: ${{ runner.os }}-nextjs-${{ hashFiles('apps/web/package-lock.json') }}-${{ hashFiles('apps/web/src/**', 'apps/web/next.config.*', 'apps/web/tsconfig.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-${{ hashFiles('apps/web/package-lock.json') }}-
+
       - name: Build web
         working-directory: apps/web
         run: |
@@ -169,6 +185,14 @@ jobs:
         run: |
           python scripts/setup_env.py
           docker compose up -d --wait postgres
+
+      - name: Cache Next.js build
+        uses: actions/cache@v5
+        with:
+          path: apps/web/.next/cache
+          key: ${{ runner.os }}-nextjs-${{ hashFiles('apps/web/package-lock.json') }}-${{ hashFiles('apps/web/src/**', 'apps/web/next.config.*', 'apps/web/tsconfig.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-${{ hashFiles('apps/web/package-lock.json') }}-
 
       - name: Install backend and build web
         run: |
