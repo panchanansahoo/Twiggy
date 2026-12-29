@@ -39,3 +39,15 @@ test("distinguishes an unavailable database from an unreachable API and retries"
   await retry.click();
   await expect(page.getByRole("heading", {name: "API & database operational"})).toBeVisible();
 });
+
+test("shows waking up state on transient 502 gateway startup responses", async ({ page }) => {
+  await page.route("**/health", (route) =>
+    route.fulfill({ status: 502, body: "<html>Starting</html>", contentType: "text/html" }),
+  );
+  await page.route("**/ready", (route) =>
+    route.fulfill({ status: 502, body: "<html>Starting</html>", contentType: "text/html" }),
+  );
+  await page.goto("/status");
+  await expect(page.getByRole("heading", { name: "Server waking up" })).toBeVisible();
+  await expect(page.getByText("Waking up", { exact: true })).toHaveCount(2);
+});

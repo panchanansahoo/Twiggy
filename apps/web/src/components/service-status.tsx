@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 
 const statuses = {
   online: { label: "Connected", style: "bg-[#e6f7ec] text-[#17633e]", dot: "bg-[#219666]" },
+  waking: { label: "Waking up", style: "bg-amber-50 text-amber-900", dot: "bg-amber-500" },
   unavailable: { label: "Unavailable", style: "bg-red-50 text-red-800", dot: "bg-red-600" },
   unknown: { label: "Unknown", style: "bg-amber-50 text-amber-900", dot: "bg-amber-600" },
   checking: { label: "Checking", style: "bg-muted text-muted-foreground", dot: "bg-[#8a7f74]" },
@@ -53,8 +54,10 @@ export function ServiceStatus() {
   });
 
   const online = data?.api.status === "online" && data.database.status === "online";
+  const waking = data?.api.status === "waking" || data?.database.status === "waking";
   const headline = !data ? "Checking services" :
     online ? "API & database operational" :
+    waking ? "Server waking up" :
     data.api.status !== "online" ? "API unreachable" :
     data.database.status === "unknown" ? "Readiness unknown" : "Database unavailable";
 
@@ -100,8 +103,15 @@ export function ServiceStatus() {
           <Service name="Backend API" endpoint="/health" icon={Server} result={data?.api} />
           <Service name="PostgreSQL" endpoint="/ready" icon={Database} result={data?.database} />
         </ul>
-        <p className="mt-4 flex items-center gap-2 text-xs font-medium text-muted-foreground">
-          <Clock3 aria-hidden className="size-3.5" /> Checks API &amp; database probes automatically every 30 seconds (MCP tool calls and chat LLM status are checked separately).
+        <p className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-muted-foreground">
+          <Clock3 aria-hidden className="size-3.5" />
+          <span>
+            Checks API &amp; database probes automatically every 30 seconds
+            {data?.summary
+              ? ` · ${data.summary.mcp_tool_count} MCP tools · ${data.summary.open_now_restaurants}/${data.summary.restaurants} restaurants open now (IST)`
+              : ""}
+            . Chat LLM mode is checked inside Genie.
+          </span>
         </p>
       </section>
     </>

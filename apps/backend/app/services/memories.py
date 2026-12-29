@@ -1,6 +1,6 @@
 """Authoritative PostgreSQL storage for soft preference memories and thread summaries.
 
-External NVIDIA embedding and Pinecone calls always run outside DB transactions and locks.
+External Pinecone/NVIDIA embedding and Pinecone vector calls run outside DB transactions and locks.
 """
 
 from collections.abc import Sequence

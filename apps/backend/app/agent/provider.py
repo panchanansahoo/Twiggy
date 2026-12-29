@@ -262,7 +262,7 @@ class FallbackProvider:
                 break
             has_more = index < len(self.providers) - 1
             budget = (
-                min(model.timeout, max(0.5, remaining * 0.55))
+                min(model.timeout, max(0.5, remaining * 0.7))
                 if has_more and remaining > 0.6
                 else min(model.timeout, remaining)
             )

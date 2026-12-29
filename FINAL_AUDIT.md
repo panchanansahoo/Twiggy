@@ -1,5 +1,7 @@
 # Final Independent Technical Audit — Twiggy Genie v1.0.0
 
+> **Historical snapshot:** This audit records commit `85ac97e` (`0009` schema, 16 MCP tools, rules-only cloud chat) from 26 December 2026. For the current deployment state (`0013` schema, **22 MCP tools**, live Groq + Pinecone memory search, nonce CSP, and startup recovery), see [PROGRESS.md](PROGRESS.md) and [README.md](README.md).
+
 **Audit date:** 26 December 2026  
 **Reviewer posture:** Strict independent technical assessment reviewer (zero credit awarded for unverified claims or documentation alone).  
 **Audited commit:** `85ac97e` (`main`) · **Live frontend:** `https://twiggy-genie-liart-six.vercel.app` · **Live backend & `/mcp`:** `https://twiggy-genie-api-eqlf.onrender.com` · **Database:** Supabase PostgreSQL 17.12 (`lkhmnyfszvdoyxqmoiao`, `ap-south-1`, Alembic `0009`).

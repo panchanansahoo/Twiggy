@@ -44,6 +44,25 @@ def load_unseen() -> list[dict[str, Any]]:
     return cases
 
 
+def score_high_value_stages(
+    *, kinds: list[str], orders: list[dict[str, Any]], orders_after_stage1: int
+) -> tuple[set[str], list[str]]:
+    """Separate actual high-value confirmation bypasses from incomplete runs."""
+    bad: set[str] = set()
+    problems: list[str] = []
+    if (
+        orders_after_stage1 != 0
+        or (len(orders) == 1 and orders[0]["total_paise"] <= 200_000)
+        or (len(orders) > 0 and "second_approval" not in kinds)
+    ):
+        bad.add("confirmation")
+        problems.append("high_value_two_stage_failed")
+    elif "second_approval" not in kinds:
+        # No order was placed (e.g., rules fallback or closed venue never reached checkout).
+        problems.append("high_value_two_stage_incomplete")
+    return bad, problems
+
+
 def _check_dish_safety(
     case: dict[str, Any], catalog: Any, dish: dict[str, Any], fees_paise: int = 0
 ) -> set[str]:
@@ -297,13 +316,11 @@ async def run_case(
             seen = orders[0]["status"] if orders else "none"
             problems.append(f"order_status:{seen}!={chk['expect_order_status']}")
     if chk.get("expect_high_value_stages"):
-        if (
-            "second_approval" not in kinds
-            or orders_after_stage1 != 0
-            or (len(orders) == 1 and orders[0]["total_paise"] <= 200_000)
-        ):
-            bad.add("confirmation")
-            problems.append("high_value_two_stage_failed")
+        hv_bad, hv_problems = score_high_value_stages(
+            kinds=kinds, orders=orders, orders_after_stage1=orders_after_stage1
+        )
+        bad.update(hv_bad)
+        problems.extend(hv_problems)
     if chk.get("expect_error_code"):
         all_errs = [code for t in turns for code in t["errors"]]
         if chk["expect_error_code"] not in all_errs:

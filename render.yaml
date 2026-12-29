@@ -1,6 +1,10 @@
 # Render Blueprint for Twiggy Genie v1.0.0 (Backend + Streamable HTTP /mcp + Order Simulator).
 # Set all sync: false secrets in the Render dashboard. Do NOT commit credentials.
-# Keep the blueprint on free compute. A cold start can delay clients and the scheduler.
+# Keep the blueprint on free compute by default; upgrade to a paid plan to eliminate
+# 15-minute idle sleeps (30–60 s cold starts) for external /mcp evaluators.
+# Production note: Render dashboard may enable pinecone + fallback providers via secrets;
+# keep these defaults safe for fresh blueprint clones without external API keys.
+# DB_SSL_MODE stays "require" until a provider CA bundle is mounted for "verify-full".
 services:
   - type: web
     name: twiggy-genie-api

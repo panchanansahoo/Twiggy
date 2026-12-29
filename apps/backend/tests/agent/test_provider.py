@@ -457,3 +457,58 @@ async def test_fallback_provider_and_circuit_breaker(
             await single.predict("show dosa", "empty")
     with pytest.raises(CircuitOpenError):
         await single.predict("show dosa", "empty")
+
+
+async def test_circuit_breaker_honors_retry_after_on_429(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = 0
+
+    async def limited(self: httpx.AsyncClient, url: str, **kwargs: Any) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            429,
+            request=httpx.Request("POST", url),
+            headers={"Retry-After": "45"},
+        )
+
+    _mock_stream(monkeypatch, limited)
+    single = ToolModel(
+        settings.model_copy(update={"genie_provider": "groq", "groq_api_key": SecretStr("k1")})
+    )
+    # Explicit Retry-After on HTTP 429 opens the circuit immediately instead of hammering 3 times.
+    with pytest.raises(httpx.HTTPStatusError):
+        await single.predict("show dosa", "empty")
+    assert calls == 1
+    assert single._breaker.is_open()
+    with pytest.raises(CircuitOpenError):
+        await single.predict("show dosa", "empty")
+    assert calls == 1
+
+
+async def test_drain_owner_deletes_requeues_failures_and_bounds_batch() -> None:
+    from collections import deque
+    from unittest.mock import AsyncMock
+    from uuid import uuid4
+
+    from app.workers.orders import drain_owner_deletes
+
+    owners = [uuid4() for _ in range(7)]
+    pending = deque(owners)
+    store = AsyncMock()
+    store.enabled = True
+    results = [True, False, RuntimeError("boom"), True, True]
+
+    async def side_effect(owner: object) -> bool:
+        outcome = results.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    store.delete_owner.side_effect = side_effect
+    deleted = await drain_owner_deletes(pending, store, batch_size=5)
+    assert deleted == 3
+    assert store.delete_owner.await_count == 5
+    # Two remaining untried + two failed owners stay queued for the next tick.
+    assert list(pending) == [owners[5], owners[6], owners[1], owners[2]]

@@ -8,6 +8,16 @@ import httpx
 
 CIRCUIT_FAILURE_THRESHOLD = 3
 CIRCUIT_COOLDOWN_SECONDS = 30.0
+MAX_RETRY_AFTER_SECONDS = 120.0
+
+
+def _retry_after_seconds(exc: BaseException) -> float | None:
+    if not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code not in {429, 503}:
+        return None
+    raw = exc.response.headers.get("retry-after", "").strip()
+    if not raw or not raw.isascii() or not raw.isdigit():
+        return None
+    return min(MAX_RETRY_AFTER_SECONDS, max(1.0, float(int(raw))))
 
 
 def _is_trip_error(exc: BaseException) -> bool:
@@ -65,10 +75,19 @@ class CircuitBreaker:
         if not _is_trip_error(exc):
             self._probing = False
             return
+        retry_after = _retry_after_seconds(exc)
         self._failures += 1
         self._probing = False
+        if (
+            isinstance(exc, httpx.HTTPStatusError)
+            and exc.response.status_code == 429
+            and retry_after is not None
+        ):
+            self._open_until = monotonic() + retry_after
+            return
         if self._failures >= self.threshold:
-            self._open_until = monotonic() + self.cooldown
+            cooldown = max(self.cooldown, retry_after) if retry_after is not None else self.cooldown
+            self._open_until = monotonic() + cooldown
 
 
 async def read_bounded_json(response: httpx.Response, limit: int) -> dict[str, Any]:

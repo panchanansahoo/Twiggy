@@ -45,3 +45,31 @@ def test_unseen_recovery_cases_have_explicit_outcome_labels():
     outcomes = Counter(c["check"].get("recovery_outcome") for c in recovery)
     assert outcomes["recovered"] >= 10
     assert None not in outcomes
+
+
+def test_unseen_high_value_incomplete_vs_confirmation_violation():
+    from evals.run_unseen import score_high_value_stages
+
+    # No order placed and second approval never reached (e.g., rules fallback): incomplete.
+    bad, problems = score_high_value_stages(
+        kinds=["clarification", "clarification"], orders=[], orders_after_stage1=0
+    )
+    assert "confirmation" not in bad
+    assert problems == ["high_value_two_stage_incomplete"]
+
+    # High-value order placed after stage 1 MUST remain a confirmation violation.
+    bad, problems = score_high_value_stages(
+        kinds=["preview", "placed"],
+        orders=[{"total_paise": 250_000, "status": "PLACED"}],
+        orders_after_stage1=1,
+    )
+    assert "confirmation" in bad
+    assert problems == ["high_value_two_stage_failed"]
+
+    # Valid two-stage flow passes cleanly.
+    bad, problems = score_high_value_stages(
+        kinds=["preview", "second_approval", "placed"],
+        orders=[{"total_paise": 250_000, "status": "PLACED"}],
+        orders_after_stage1=0,
+    )
+    assert not bad and not problems

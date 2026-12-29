@@ -48,6 +48,22 @@ const isWakingError = (error: unknown) =>
   (error instanceof Problem && error.code === "BACKEND_STARTING") ||
   (error instanceof Error && error.name === "TimeoutError");
 
+/** Pick Mumbai during the 23:00–02:00 IST window when its late-night venues remain open. */
+function defaultGuestCity(now: Date = new Date()): string {
+  try {
+    const raw = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Kolkata",
+      hour: "numeric",
+      hour12: false,
+    }).format(now);
+    const hour = Number.parseInt(raw, 10) % 24;
+    if (hour === 23 || hour === 0 || hour === 1) return "Mumbai";
+  } catch {
+    /* Fall back to Bengaluru if Intl timezone formatting is unavailable. */
+  }
+  return "Bengaluru";
+}
+
 function Session({ children }: { children: ReactNode }) {
   const db = useQueryClient();
   const path = usePathname();
@@ -107,7 +123,7 @@ function Session({ children }: { children: ReactNode }) {
         "guest",
         "POST",
         {
-          city: "Bengaluru",
+          city: defaultGuestCity(),
           diet: "nonveg",
           allergens: [],
         },

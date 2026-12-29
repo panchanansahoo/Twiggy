@@ -1,9 +1,11 @@
 """Each API process can run a simulator. No per-order tasks or in-memory timers."""
 
 import asyncio
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from time import monotonic
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -14,6 +16,35 @@ from app.integrations.vector_store import PineconeStore
 from app.services.cleanup import cleanup_expired_state
 from app.services.lifecycle import advance_batch
 from app.services.memories import retry_pending_vectors
+
+MAX_PENDING_OWNER_DELETES = 1_000
+OWNER_DELETE_BATCH_SIZE = 5
+OWNER_DELETE_RETRY_SECONDS = 15.0
+
+
+async def drain_owner_deletes(
+    pending: deque[UUID],
+    vector_store: PineconeStore,
+    *,
+    batch_size: int = OWNER_DELETE_BATCH_SIZE,
+) -> int:
+    """Purge deleted eval-account vectors in bounded batches, requeuing transient failures."""
+    if not pending or not vector_store.enabled:
+        return 0
+    attempts = min(len(pending), batch_size)
+    deleted = 0
+    for _ in range(attempts):
+        owner = pending.popleft()
+        try:
+            ok = await vector_store.delete_owner(owner)
+        except Exception as exc:
+            logger.warning("memory.vector_retry_failed", extra={"error_type": type(exc).__name__})
+            ok = False
+        if ok:
+            deleted += 1
+        else:
+            pending.append(owner)
+    return deleted
 
 
 async def simulate(
@@ -26,6 +57,8 @@ async def simulate(
     # still running on instances that restart frequently before a full interval.
     next_cleanup = monotonic() + min(60.0, settings.eval_cleanup_interval_seconds)
     next_vector_retry = monotonic() + 30.0
+    next_owner_purge = 0.0
+    pending_owner_deletes: deque[UUID] = deque(maxlen=MAX_PENDING_OWNER_DELETES)
     while True:
         delay = settings.order_worker_poll_seconds
         try:
@@ -59,8 +92,8 @@ async def simulate(
                 async with sessions.begin() as db:
                     counts = await cleanup_expired_state(db, settings)
                 if vector_store is not None and vector_store.enabled and counts.deleted_eval_owners:
-                    for owner in counts.deleted_eval_owners:
-                        await vector_store.delete_owner(owner)
+                    pending_owner_deletes.extend(counts.deleted_eval_owners)
+                    next_owner_purge = 0.0
                 if (
                     counts.eval_users
                     or counts.auth_sessions
@@ -78,6 +111,14 @@ async def simulate(
                     )
             except Exception as exc:
                 logger.error("cleanup.failed", extra={"error_type": type(exc).__name__})
+        if (
+            vector_store is not None
+            and vector_store.enabled
+            and pending_owner_deletes
+            and monotonic() >= next_owner_purge
+        ):
+            next_owner_purge = monotonic() + OWNER_DELETE_RETRY_SECONDS
+            await drain_owner_deletes(pending_owner_deletes, vector_store)
         await asyncio.sleep(delay)
 
 
