@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from functools import cache
 from secrets import token_hex
 from uuid import uuid4
 
@@ -21,10 +22,15 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.core.config import Settings
 from app.dataset.store import seed
-from app.dataset.validation import validate
+from app.dataset.validation import Validation, validate
 from app.db.session import Database
 from app.main import create_app
 from tests.migrations import migrate
+
+
+@cache
+def _validated() -> Validation:
+    return validate()
 
 
 @asynccontextmanager
@@ -46,7 +52,7 @@ async def isolated_engine() -> AsyncIterator[AsyncEngine]:
             await connection.run_sync(migrate)
         try:
             async with AsyncSession(isolated) as db:
-                await seed(db, validate())
+                await seed(db, _validated())
             yield isolated
         finally:
             await isolated.dispose()

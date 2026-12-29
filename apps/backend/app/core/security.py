@@ -2,6 +2,7 @@
 
 import asyncio
 import secrets
+import threading
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from typing import Literal
@@ -18,12 +19,24 @@ from pydantic import BaseModel, ConfigDict, SecretStr, StrictInt, ValidationErro
 from app.core.config import Settings
 from app.models.identity import AuthSession
 
+_HASHER = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=1, type=Type.ID)
+_DUMMY_LOCK = threading.Lock()
+_DUMMY_HASH: str | None = None
+
+
+def _dummy_hash() -> str:
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        with _DUMMY_LOCK:
+            if _DUMMY_HASH is None:
+                _DUMMY_HASH = _HASHER.hash(secrets.token_urlsafe(32))
+    return _DUMMY_HASH
+
 
 class Passwords:
     def __init__(self) -> None:
-        self._hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=1, type=Type.ID)
+        self._hasher = _HASHER
         self._slots = asyncio.Semaphore(4)
-        self._dummy = self._hasher.hash(secrets.token_urlsafe(32))
 
     async def hash(self, password: SecretStr) -> str:
         async with self._slots:
@@ -32,8 +45,9 @@ class Passwords:
     async def matches(self, password: SecretStr, encoded: str | None) -> bool:
         async with self._slots:
             try:
+                target = encoded if encoded is not None else await asyncio.to_thread(_dummy_hash)
                 valid = await asyncio.to_thread(
-                    self._hasher.verify, encoded or self._dummy, password.get_secret_value()
+                    self._hasher.verify, target, password.get_secret_value()
                 )
                 return valid and encoded is not None
             except (VerificationError, InvalidHashError):
