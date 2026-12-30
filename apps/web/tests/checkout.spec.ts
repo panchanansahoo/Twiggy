@@ -126,3 +126,56 @@ test("account checkout submits one explicit approval at exactly ₹2,000", async
   await expect(page.getByText("Order ID example-order")).toBeVisible();
   expect(decisions).toBe(1);
 });
+
+test("high value password step-up requires password and never stores it", async ({ page }) => {
+  const review = preview(200100);
+  const stepUpPassword = "StepUp-Test-Password-99!";
+  let calls = 0;
+  await page.route("**/api/orders/place", async (route) => {
+    calls += 1;
+    const body = route.request().postDataJSON();
+    if (calls === 1) {
+      expect(body).toEqual({ confirmation_id: "server-review", action: "approve" });
+      return route.fulfill({
+        json: {
+          status: "additional_confirmation_required",
+          challenge_id: "server-challenge",
+          expires_at: new Date(Date.now() + 90000).toISOString(),
+          total_paise: 200100,
+          requires_password_step_up: true,
+        },
+      });
+    }
+    expect(body).toEqual({
+      confirmation_id: "server-review",
+      action: "approve",
+      challenge_id: "server-challenge",
+      approved_total_paise: 200100,
+      current_password: stepUpPassword,
+    });
+    return route.fulfill({
+      json: {
+        status: "placed",
+        order_id: "stepup-order",
+        total_paise: 200100,
+        estimated_delivery_time: review.estimated_delivery_time,
+      },
+    });
+  });
+  await openCart(page, review);
+  await page.getByRole("button", { name: "Confirm order" }).click();
+  const submit = page.getByRole("button", { name: "Approve and place order" });
+  await expect(submit).toBeDisabled();
+  await page.getByLabel(/Re-enter/).fill("2001.00");
+  await expect(submit).toBeDisabled();
+  const pw = page.getByLabel(/Current password/);
+  await expect(pw).toHaveAttribute("type", "password");
+  await pw.fill(stepUpPassword);
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByText("Order ID stepup-order")).toBeVisible();
+  expect(calls).toBe(2);
+  const storage = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  expect(storage).not.toContain(stepUpPassword);
+  expect(page.url()).not.toContain(stepUpPassword);
+});

@@ -84,6 +84,7 @@ class Challenge(BaseModel):
     total_paise: int
     currency: Literal["INR"] = "INR"
     message: str = "Confirm this total separately to place the order."
+    requires_password_step_up: bool = False
 
 
 class Receipt(BaseModel):

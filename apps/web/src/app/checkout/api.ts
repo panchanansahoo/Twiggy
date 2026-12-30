@@ -29,6 +29,7 @@ export type Challenge = {
   challenge_id: string;
   expires_at: string;
   total_paise: number;
+  requires_password_step_up?: boolean;
 };
 
 export type Result =

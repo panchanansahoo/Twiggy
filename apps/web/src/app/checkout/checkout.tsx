@@ -72,6 +72,7 @@ export function Checkout() {
   const [error, setError] = useState("");
   const [retry, setRetry] = useState<Decision>();
   const [amount, setAmount] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const [now, setNow] = useState(0);
@@ -89,6 +90,7 @@ export function Checkout() {
       crypto.randomUUID(),
     );
     setAmount("");
+    setPassword("");
     setError("");
     setNow(Date.now());
     setSession({ token, review });
@@ -102,6 +104,8 @@ export function Checkout() {
   );
   const exact = rupees(review.total_paise, false);
   const matched = amount.trim() === exact;
+  const needsPassword = Boolean(challenge?.requires_password_step_up);
+  const passwordReady = !needsPassword || password.length > 0;
   const stale =
     !token &&
     (!shop.cart ||
@@ -112,7 +116,7 @@ export function Checkout() {
 
   async function decide(action: Decision["action"]) {
     if (pending.current || (retry && action !== retry.action)) return;
-    if (challenge && action === "approve" && !matched) return;
+    if (challenge && action === "approve" && (!matched || !passwordReady)) return;
     const decision = retry ?? { action, key: crypto.randomUUID() };
     pending.current = true;
     setBusy(true);
@@ -127,6 +131,7 @@ export function Checkout() {
             action === "approve" && {
               challenge_id: challenge.challenge_id,
               approved_total_paise: review.total_paise,
+              ...(needsPassword && { current_password: password }),
             }),
         },
         token,
@@ -141,9 +146,11 @@ export function Checkout() {
         ) {
           throw new Rejection("The order changed. Review your cart again.");
         }
+        setPassword("");
         setSession({ review, token, challenge: outcome });
         setNow(Date.now());
       } else {
+        setPassword("");
         setSession(undefined);
         if (!token) shop.cartChanged();
         setReceipt({
@@ -154,6 +161,7 @@ export function Checkout() {
       setRetry(undefined);
     } catch (failure) {
       if (failure instanceof Rejection) {
+        setPassword("");
         setRetry(undefined);
         setError(failure.message);
       } else {
@@ -217,7 +225,10 @@ export function Checkout() {
               <Button
                 disabled={busy}
                 className="w-full"
-                onClick={() => setSession(undefined)}
+                onClick={() => {
+                  setPassword("");
+                  setSession(undefined);
+                }}
               >
                 Review again
               </Button>
@@ -225,20 +236,38 @@ export function Checkout() {
           ) : (
             <>
               {challenge && (
-                <label className="block text-sm font-bold">
-                  Re-enter the total in rupees
-                  <span className="mt-1 block font-medium text-muted-foreground">
-                    Type {exact} to confirm.
-                  </span>
-                  <input
-                    className={field}
-                    inputMode="decimal"
-                    autoComplete="off"
-                    value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
-                    disabled={busy}
-                  />
-                </label>
+                <>
+                  <label className="block text-sm font-bold">
+                    Re-enter the total in rupees
+                    <span className="mt-1 block font-medium text-muted-foreground">
+                      Type {exact} to confirm.
+                    </span>
+                    <input
+                      className={field}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={amount}
+                      onChange={(event) => setAmount(event.target.value)}
+                      disabled={busy}
+                    />
+                  </label>
+                  {needsPassword && (
+                    <label className="block text-sm font-bold">
+                      Current password
+                      <span className="mt-1 block font-medium text-muted-foreground">
+                        Confirm your account password to place orders above ₹2,000.
+                      </span>
+                      <input
+                        className={field}
+                        type="password"
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        disabled={busy}
+                      />
+                    </label>
+                  )}
+                </>
               )}
               <p className="inline-flex w-fit items-center gap-2 rounded-full border border-[#c6ebd3] bg-[#e7f6ec] px-3 py-1 text-xs font-bold tabular-nums text-[#146331]">
                 <Hourglass aria-hidden className="size-3.5" /> Approval expires in{" "}
@@ -247,7 +276,7 @@ export function Checkout() {
               <div className="grid gap-2">
                 <Button
                   className="min-h-12"
-                  disabled={busy || (!!challenge && !matched)}
+                  disabled={busy || (!!challenge && (!matched || !passwordReady))}
                   onClick={() => decide("approve")}
                 >
                   {challenge

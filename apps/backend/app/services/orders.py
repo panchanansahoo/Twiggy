@@ -76,7 +76,9 @@ async def preview_order(service: CartService, data: PreviewRequest, key: str | N
     return result_preview
 
 
-def _challenge(row: CheckoutConfirmation, token: str) -> Challenge:
+def _challenge(
+    row: CheckoutConfirmation, token: str, *, requires_password_step_up: bool = False
+) -> Challenge:
     if (
         not row.challenge_expires_at
         or not row.challenge_digest
@@ -84,7 +86,10 @@ def _challenge(row: CheckoutConfirmation, token: str) -> Challenge:
     ):
         raise Denied(Code.INVALID_CHALLENGE)
     return Challenge(
-        challenge_id=token, expires_at=row.challenge_expires_at, total_paise=row.total_paise
+        challenge_id=token,
+        expires_at=row.challenge_expires_at,
+        total_paise=row.total_paise,
+        requires_password_step_up=requires_password_step_up,
     )
 
 
@@ -116,7 +121,14 @@ async def _retry(ticket: Ticket, row: CheckoutConfirmation) -> PlaceResult:
     require_current(row, ticket.service.clock())
     await _validate(ticket.service, row)
     require_current(row, ticket.service.clock())
-    return _challenge(row, ticket.issue("challenge"))
+    return _challenge(
+        row,
+        ticket.issue("challenge"),
+        requires_password_step_up=(
+            ticket.service.config.high_value_password_step_up
+            and not ticket.service.owner.is_evaluation
+        ),
+    )
 
 
 async def _validate(service: CartService, row: CheckoutConfirmation) -> tuple[Basket, Quote, Terms]:
@@ -211,7 +223,13 @@ async def _decide(
                 row.expires_at, now + timedelta(seconds=service.config.challenge_ttl_seconds)
             )
             ticket.remember("challenge", row.id)
-            return _challenge(row, token)
+            return _challenge(
+                row,
+                token,
+                requires_password_step_up=(
+                    service.config.high_value_password_step_up and not service.owner.is_evaluation
+                ),
+            )
     else:
         if not terms.requires_additional_confirmation or not data.challenge_id:
             raise Denied(Code.ADDITIONAL_APPROVAL_REQUIRED)

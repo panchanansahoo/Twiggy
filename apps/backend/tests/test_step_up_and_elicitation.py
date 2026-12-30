@@ -175,6 +175,7 @@ async def test_high_value_password_step_up_for_non_eval_only(
                 )
                 assert stage1.status_code == 200
                 assert stage1.json()["status"] == "additional_confirmation_required"
+                assert stage1.json()["requires_password_step_up"] is True
                 challenge_id = stage1.json()["challenge_id"]
 
                 # Missing or wrong password must return 403 and create no order.
@@ -241,6 +242,7 @@ async def test_high_value_password_step_up_for_non_eval_only(
                     "/api/orders/place", headers=eh, json={"confirmation_id": e_cid}
                 )
                 assert e_s1.json()["status"] == "additional_confirmation_required"
+                assert e_s1.json()["requires_password_step_up"] is False
                 e_s2 = await http.post(
                     "/api/orders/place",
                     headers=eh,

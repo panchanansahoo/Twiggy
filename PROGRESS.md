@@ -1,5 +1,12 @@
 # Project progress
 
+## Web `/checkout` password step-up UI & `Challenge.requires_password_step_up` · 30 December 2026 IST
+
+- **CO03, UX03, S06.** Completed UI parity for opt-in `HIGH_VALUE_PASSWORD_STEP_UP`:
+  - Added `requires_password_step_up: bool = False` on `Challenge` ([schemas/orders.py](apps/backend/app/schemas/orders.py)), set to `True` in [services/orders.py](apps/backend/app/services/orders.py) only when `high_value_password_step_up=True` and the account is non-evaluation.
+  - Added `requires_password_step_up?: boolean` in [api.ts](apps/web/src/app/checkout/api.ts) and a memory-only `<input type="password" autoComplete="current-password">` on stage 2 of [checkout.tsx](apps/web/src/app/checkout/checkout.tsx) (cleared on receipt, reset, review again, and rejection; never written to storage or URLs; keeps approve disabled until both exact total and password are entered).
+- **Verification:** Extended [test_step_up_and_elicitation.py](apps/backend/tests/test_step_up_and_elicitation.py) and [checkout.spec.ts](apps/web/tests/checkout.spec.ts). **Passed:** backend `ruff check`, `ruff format --check`, strict `mypy` (**3 source files**), real-PostgreSQL `test_step_up_and_elicitation.py` + `test_orders.py` (**31/31**, `39.88s`), web `eslint --max-warnings=0`, `tsc --noEmit`, `next build` (**19/19 routes**), and Playwright `checkout.spec.ts` (**8/8**, `14.2s`).
+
 ## Approval sealing hardening (`APPROVAL_SEAL_SECRET`, TTL, scope check & log) · 30 December 2026 IST
 
 - **S05–S07, GA03.** Hardened Fernet approval sealing without breaking existing keys or tests:
