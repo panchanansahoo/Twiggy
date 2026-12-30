@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from app.agent.confirmation import Approval, Vault
 from app.agent.state import Memory
+from app.core.observability import logger
 
 _ZERO_WIDTH = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 _CONTROLS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
@@ -40,12 +41,24 @@ def cipher(secret: bytes, owner: UUID, conversation: UUID) -> Fernet:
     return Fernet(base64.urlsafe_b64encode(hmac.digest(secret, material, "sha256")))
 
 
-def restore(m: Memory, key: Fernet, blob: bytes | None) -> Vault:
+def restore(m: Memory, key: Fernet, blob: bytes | None, *, ttl: int | None = None) -> Vault:
     if blob:
+        reason: str | None = None
         try:
-            return Vault(Approval.model_validate_json(key.decrypt(blob)))
-        except (InvalidToken, ValidationError):
-            pass
+            plaintext = key.decrypt(blob) if ttl is None else key.decrypt(blob, ttl=ttl)
+            approval = Approval.model_validate_json(plaintext)
+            if (
+                approval.owner == m.authenticated_user
+                and approval.conversation == m.conversation_id
+            ):
+                return Vault(approval)
+            reason = "SCOPE_MISMATCH"
+        except InvalidToken:
+            reason = "INVALID_TOKEN"
+        except ValidationError:
+            reason = "VALIDATION_ERROR"
+        if reason is not None:
+            logger.warning("genie.approval_restore_failed", extra={"outcome_code": reason})
     vault = Vault()
     vault.reset(m)
     return vault

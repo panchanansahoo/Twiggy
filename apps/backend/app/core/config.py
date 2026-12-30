@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     email_verify_ttl_seconds: int = Field(default=86400, ge=60, le=604800)
     password_reset_ttl_seconds: int = Field(default=1800, ge=60, le=86400)
     jwt_secret: SecretStr = Field(min_length=32)
+    approval_seal_secret: SecretStr = SecretStr("")
     jwt_issuer: str = Field(default="twiggy-genie", min_length=1)
     jwt_audience: str = Field(default="twiggy-commerce", min_length=1)
     access_ttl_seconds: int = Field(default=900, ge=60, le=3600)
@@ -157,12 +158,12 @@ class Settings(BaseSettings):
         _check_webhook_syntax(raw)
         return value
 
-    @field_validator("memory_owner_hash_secret")
+    @field_validator("memory_owner_hash_secret", "approval_seal_secret")
     @classmethod
-    def check_memory_hash_secret(cls, value: SecretStr) -> SecretStr:
+    def check_optional_secret(cls, value: SecretStr) -> SecretStr:
         raw = value.get_secret_value().strip()
         if raw and len(raw) < 32:
-            raise ValueError("MEMORY_OWNER_HASH_SECRET must contain at least 32 characters")
+            raise ValueError("Optional secret must contain at least 32 characters")
         return value
 
     @field_validator(
@@ -268,6 +269,11 @@ class Settings(BaseSettings):
             if self.memory_embedding_timeout_seconds is not None
             else self.nvidia_embedding_timeout_seconds
         )
+
+    @property
+    def effective_approval_seal_secret(self) -> bytes:
+        custom = self.approval_seal_secret.get_secret_value().strip()
+        return (custom or self.jwt_secret.get_secret_value()).encode()
 
     @property
     def effective_memory_owner_secret(self) -> bytes:

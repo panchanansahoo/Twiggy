@@ -71,8 +71,8 @@ async def _turn(
     if m.authenticated_user != user.user_id or m.conversation_id != row.id:
         raise HTTPException(404)
     text = memory.sanitize(body.message.strip())
-    key = memory.cipher(settings.jwt_secret.get_secret_value().encode(), user.user_id, row.id)
-    vault = memory.restore(m, key, row.sealed_approval)
+    key = memory.cipher(settings.effective_approval_seal_secret, user.user_id, row.id)
+    vault = memory.restore(m, key, row.sealed_approval, ttl=settings.confirmation_ttl_seconds)
     client = getattr(app, "genie_client_factory", MCPClient)(
         app.genie_mcp_port,
         SecretStr(request.headers["authorization"]),

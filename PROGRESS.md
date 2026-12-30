@@ -1,5 +1,12 @@
 # Project progress
 
+## Approval sealing hardening (`APPROVAL_SEAL_SECRET`, TTL, scope check & log) · 30 December 2026 IST
+
+- **S05–S07, GA03.** Hardened Fernet approval sealing without breaking existing keys or tests:
+  - Added optional `APPROVAL_SEAL_SECRET` (`>= 32` chars when set, falling back to `JWT_SECRET`) in [config.py](apps/backend/app/core/config.py) and [.env.example](.env.example), consumed by [api/chat.py](apps/backend/app/api/chat.py).
+  - Updated `memory.restore()` in [memory.py](apps/backend/app/agent/memory.py) to pass `ttl=settings.confirmation_ttl_seconds` to `Fernet.decrypt()`, explicitly verify `approval.owner == m.authenticated_user` and `approval.conversation == m.conversation_id`, and emit sanitized warning `genie.approval_restore_failed` with allowlisted `outcome_code` (`INVALID_TOKEN` / `VALIDATION_ERROR` / `SCOPE_MISMATCH`) on failure.
+- **Verification:** Added [test_approval_sealing.py](apps/backend/tests/test_approval_sealing.py). **Passed:** `ruff check`, `ruff format --check` (**4 files**), strict `mypy` (**4 source files**), `pytest -q tests/test_approval_sealing.py` (**3/3**, `0.03s`), and prior real-PostgreSQL `test_config.py` + `test_chat.py` (**85/85**).
+
 ## Opt-in URL-mode elicitation & high-value password step-up · 30 December 2026 IST
 
 - **MCP04, CO03, S05–S07, S10.** Added two opt-in server controls (both default `false` in [config.py](apps/backend/app/core/config.py) and [.env.example](.env.example), preserving existing eval and SDK compatibility):
