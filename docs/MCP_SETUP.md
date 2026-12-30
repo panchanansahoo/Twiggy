@@ -69,7 +69,12 @@ For the interactive Inspector, run `npx --yes @modelcontextprotocol/inspector@2.
 
 ## Cursor and Claude Desktop configuration
 
-> **Verified clients.** The official Python MCP SDK 1.30.0 and Inspector CLI 2.20.0 connected locally and on Render. On 27 December the CLI listed tools, read the cart and searched restaurants before logout. The SDK also completed simulated checkout, tracking and cancellation. Cursor, Claude Desktop and the graphical Inspector remain unverified.
+| Client class | Status | Checkout behavior |
+| --- | --- | --- |
+| Official Python MCP SDK 1.30.0 | Verified locally & Render | Full `structuredContent` access; completes single- and two-stage simulated checkout |
+| MCP Inspector CLI 2.20.0 | Verified locally & Render | Lists tools, reads cart and searches restaurants |
+| Trusted host / custom approval UI | Intended architecture | Calls `preview_order` / `place_order` directly and keeps approval IDs outside model context |
+| Stock Cursor / Claude Desktop / graphical Inspector | Unverified | If the host honors `_meta.ui.visibility = ["app"]` or only forwards text output, follow the non-secret `checkout_url` and `next_action` handoff in the text response to finish in `/checkout` |
 
 For a Streamable HTTP client such as Cursor (`~/.cursor/mcp.json` or project `.cursor/mcp.json`), use a disposable evaluation token and remove it after the session:
 
@@ -86,7 +91,22 @@ For a Streamable HTTP client such as Cursor (`~/.cursor/mcp.json` or project `.c
 }
 ```
 
-For stdio-only hosts (such as older Claude Desktop builds without native remote Streamable HTTP bearer config), bridge through a trusted local remote-MCP wrapper configured with the same URL and header, keeping checkout confirmation decisions outside model context.
+For stdio-only hosts (or hosts without MCP Apps UI support), use the [trusted local stdio bridge](../scripts/mcp_trusted_bridge.py). It keeps the bearer token in the bridge process, hides `place_order` and other `visibility: ["app"]` tools, strips private keys from every returned tool result, and mediates `preview_order` through a one-shot loopback browser approval window (`127.0.0.1:0`, CSRF-protected, exact-total second step above ₹2,000). Set `TWIGGY_OPEN_BROWSER=0` to print the loopback URL to `stderr` instead of opening a browser.
+
+```json
+{
+  "mcpServers": {
+    "twiggy-genie-bridge": {
+      "command": "uv",
+      "args": ["run", "--project", "apps/backend", "--locked", "python", "scripts/mcp_trusted_bridge.py"],
+      "env": {
+        "TWIGGY_MCP_URL": "https://twiggy-genie-api-eqlf.onrender.com/mcp",
+        "TWIGGY_BEARER_TOKEN": "<token>"
+      }
+    }
+  }
+}
+```
 
 ## Discovery
 
@@ -122,7 +142,7 @@ For a ready quote, show all quantities, current prices, fees and ETA. On separat
 
 ## Trusted checkout
 
-Only a trusted host should invoke `preview_order` and `place_order`. Keep both tools, their arguments and full results outside model context and telemetry. The tools advertise `_meta.ui.visibility = ["app"]` as a hint. A generic client may ignore it. Text results omit confirmation IDs, challenge IDs and addresses, but authenticated `structuredContent` includes them. If the host forwards tool results to a model without mediation, disable checkout in that host. Never ask a model to supply a confirmation or automatically answer a challenge.
+Only a trusted host should invoke `preview_order` and `place_order`. Keep both tools, their arguments and full results outside model context and telemetry. The tools advertise `_meta.ui.visibility = ["app"]` and `_meta.ui.resourceUri = "ui://twiggy/checkout"` (MCP Apps `2026-01-26`). Compatible hosts can fetch that self-contained `text/html;profile=mcp-app` resource via `resources/list` and `resources/read` (empty `connectDomains`/`resourceDomains` CSP, zero external requests, zero `innerHTML`, zero browser storage) to render an embedded review and two-stage approval card whose `postMessage` bridge calls `preview_order` and `place_order` directly without exposing confirmation IDs, challenge IDs or addresses to the model. A generic client may ignore these hints. Text results omit confirmation IDs, challenge IDs and addresses, while adding a non-secret `checkout_url` and `next_action` handoff (derived from the first configured `CORS_ORIGINS` entry, or `/checkout` when unset; never containing tokens or IDs) on non-empty `view_cart`, `preview_order`, and `additional_confirmation_required` responses. Authenticated `structuredContent` stays unchanged and matches REST. If the host forwards tool results to a model without mediation, disable checkout in that host and send users to `/checkout` instead. Never ask a model to supply a confirmation or automatically answer a challenge.
 
 1. Call `preview_order` with `{}` or the current `expected_version`. Present the returned restaurant, items, quantities, fees, total, currency, delivery address, ETA, warnings, expiry and `requires_additional_confirmation`. Retain the opaque `confirmation_id` privately.
 2. After an explicit user decision, call `place_order` with `confirmation_id` and `action` (`approve` by default or `decline`). A decline ends that review and retains the cart. A successful placement returns `status="placed"` and `order_id`.

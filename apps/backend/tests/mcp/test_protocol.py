@@ -50,13 +50,14 @@ async def connected(
                 assert answer.serverInfo.name == "Twiggy Genie"
                 assert answer.serverInfo.version == "1.0.0"
                 assert answer.capabilities.tools is not None
+                assert answer.instructions and "checkout_url" in answer.instructions
                 assert session_id() is None
                 yield client, http
 
 
-async def call(
+async def call_with_text(
     client: ClientSession, name: str, *, error: str | None = None, **args: Any
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], dict[str, Any]]:
     result = await client.call_tool(name, args)
     body = result.structuredContent
     assert body is not None, name
@@ -66,8 +67,16 @@ async def call(
     text = result.content[0]
     assert text.type == "text"
     assert "Bearer " not in text.text
+    parsed_text: dict[str, Any] = json.loads(text.text)
     for private in ("confirmation_id", "challenge_id", "delivery_address", "offer_id"):
-        assert private not in json.loads(text.text)
+        assert private not in parsed_text
+    return body, parsed_text
+
+
+async def call(
+    client: ClientSession, name: str, *, error: str | None = None, **args: Any
+) -> dict[str, Any]:
+    body, _ = await call_with_text(client, name, error=error, **args)
     return body
 
 
@@ -99,8 +108,15 @@ async def test_sdk_end_to_end(url: str, log_stream: StringIO) -> None:
             assert not _has_schema_title(tool.inputSchema)
             assert not _has_schema_title(tool.outputSchema)
         assert "confirmation_id" in tools["place_order"].inputSchema["required"]
-        assert tools["preview_order"].meta == {"ui": {"visibility": ["app"]}}
-        assert tools["place_order"].meta == {"ui": {"visibility": ["app"]}}
+        expected_ui_meta = {"ui": {"visibility": ["app"], "resourceUri": "ui://twiggy/checkout"}}
+        assert tools["preview_order"].meta == expected_ui_meta
+        assert tools["place_order"].meta == expected_ui_meta
+        resources = (await client.list_resources()).resources
+        assert len(resources) == 1
+        assert str(resources[0].uri) == "ui://twiggy/checkout"
+        assert resources[0].mimeType == "text/html;profile=mcp-app"
+        app_read = await client.read_resource(resources[0].uri)
+        assert app_read.contents[0].mimeType == "text/html;profile=mcp-app"
         assert "default_approval" not in tools["add_to_cart"].inputSchema["properties"]
         page = await call(
             client, "search_restaurants", city="Bengaluru", veg=True, open_now=True, limit=2
@@ -115,14 +131,22 @@ async def test_sdk_end_to_end(url: str, log_stream: StringIO) -> None:
         assert "description" not in json.dumps([page, menu])
         assert dish["price"] * 100 == dish["price_paise"]
         await call(client, "add_to_cart", dish_id=dish["dish_id"], quantity=1, expected_version=0)
-        cart = await call(client, "view_cart")
+        cart, cart_text = await call_with_text(client, "view_cart")
         assert UUID(cart["cart_id"]) and cart["cart_version"] == cart["version"] == 1
         assert cart["restaurant"]["id"] == venue["id"]
         assert cart["total_paise"] == dish["price_paise"] and cart["eta_minutes"] > 0
         assert (await http.get(url + "/api/cart")).json() == cart
-        review = await call(client, "preview_order", expected_version=1, idempotency_key="review")
+        assert cart_text["checkout_url"] == "http://localhost:3000/checkout"
+        assert "next_action" in cart_text
+        assert "checkout_url" not in cart
+        review, review_text = await call_with_text(
+            client, "preview_order", expected_version=1, idempotency_key="review"
+        )
         assert review["items"] == cart["items"] and review["expires_at"]
         assert review["delivery_address"]["city"] == "Bengaluru"
+        assert review_text["checkout_url"] == "http://localhost:3000/checkout"
+        assert "next_action" in review_text
+        assert "checkout_url" not in review
         args = {"confirmation_id": review["confirmation_id"], "idempotency_key": "submit"}
         order = await call(client, "place_order", **args)
         assert order["status"] == "placed"
@@ -283,8 +307,13 @@ async def test_extra_approval_and_modified_review(url: str, log_stream: StringIO
         review = await call(client, "preview_order")
         assert review["requires_additional_confirmation"]
         cid = review["confirmation_id"]
-        first = await call(client, "place_order", confirmation_id=cid, idempotency_key="first")
+        first, first_text = await call_with_text(
+            client, "place_order", confirmation_id=cid, idempotency_key="first"
+        )
         assert first["status"] == "additional_confirmation_required"
+        assert first_text["checkout_url"] == "http://localhost:3000/checkout"
+        assert "next_action" in first_text
+        assert "checkout_url" not in first
         assert (
             await call(client, "place_order", confirmation_id=cid, idempotency_key="first") == first
         )

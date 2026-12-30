@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiggy Checkout</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #faf5ef;
+    --card: #fffdfb;
+    --ink: #241710;
+    --muted: #6c5a4f;
+    --border: #e7dad0;
+    --accent: #ea580c;
+    --accent-hover: #c2410c;
+    --ok-bg: #e7f6ec;
+    --ok-ink: #146331;
+    --warn-bg: #fff4e5;
+    --warn-ink: #8a4300;
+    --err-bg: #fdecec;
+    --err-ink: #8f1d1d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.45;
+  }
+  .card {
+    max-width: 520px;
+    margin: 0 auto;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 20px;
+  }
+  h1 { margin: 0 0 4px; font-size: 1.2rem; }
+  .sub { margin: 0 0 14px; font-size: 0.875rem; color: var(--muted); }
+  .section {
+    border-top: 1px dashed var(--border);
+    padding-top: 12px;
+    margin-top: 12px;
+  }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 0.92rem;
+    margin: 4px 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .total { font-weight: 700; font-size: 1rem; margin-top: 8px; }
+  .addr { font-size: 0.85rem; color: var(--muted); margin: 4px 0 0; }
+  .pill {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+  .pill-ok { background: var(--ok-bg); color: var(--ok-ink); }
+  .pill-warn { background: var(--warn-bg); color: var(--warn-ink); }
+  .pill-err { background: var(--err-bg); color: var(--err-ink); }
+  .warnings { margin: 8px 0 0; padding-left: 18px; font-size: 0.82rem; color: var(--warn-ink); }
+  .banner {
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 0.86rem;
+    margin-top: 12px;
+  }
+  .banner-warn { background: var(--warn-bg); color: var(--warn-ink); }
+  .banner-err { background: var(--err-bg); color: var(--err-ink); }
+  label { display: block; font-size: 0.85rem; font-weight: 600; margin: 12px 0 6px; }
+  input[type="text"] {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    font-size: 0.95rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    background: #fff;
+  }
+  input[type="text"]:focus, button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+  button {
+    flex: 1 1 140px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    font-weight: 600;
+    font-size: 0.92rem;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-secondary { background: #fff; color: var(--ink); border-color: var(--border); }
+  .note { font-size: 0.78rem; color: var(--muted); margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<main class="card" id="app" role="region" aria-label="Twiggy checkout" aria-live="polite"></main>
+<script>
+(() => {
+  "use strict";
+  const PROTOCOL_VERSION = "2026-01-26";
+  const app = document.getElementById("app");
+  let nextId = 1;
+  const pending = new Map();
+  let initialized = false;
+  let busy = false;
+  let review = null;
+  let challenge = null;
+  let receipt = null;
+  let errorState = null;
+  let lastDecision = null;
+  let typedTotal = "";
+  let timerId = null;
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === "class") node.className = v;
+        else if (k === "text") node.textContent = v;
+        else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2), v);
+        else if (v !== undefined && v !== null && v !== false) node.setAttribute(k, v === true ? "" : String(v));
+      }
+    }
+    for (const child of children) {
+      if (child === null || child === undefined || child === false) continue;
+      node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+    }
+    return node;
+  }
+
+  function rupeesExact(paise) {
+    return (Number(paise) / 100).toFixed(2);
+  }
+
+  function formatRupees(paise) {
+    const n = Number(paise);
+    return n % 100 === 0 ? "₹" + (n / 100) : "₹" + (n / 100).toFixed(2);
+  }
+
+  function formatTime(iso) {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? String(iso || "") : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+
+  function makeKey() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return "k-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+  }
+
+  function send(msg) {
+    window.parent.postMessage(msg, "*");
+  }
+
+  function request(method, params) {
+    return new Promise((resolve, reject) => {
+      const id = nextId++;
+      pending.set(id, { resolve, reject });
+      send({ jsonrpc: "2.0", id, method, params });
+    });
+  }
+
+  function notify(method, params) {
+    send(params === undefined ? { jsonrpc: "2.0", method } : { jsonrpc: "2.0", method, params });
+  }
+
+  function secondsLeft(iso) {
+    const ms = new Date(iso).getTime() - Date.now();
+    return Number.isNaN(ms) ? null : Math.max(0, Math.ceil(ms / 1000));
+  }
+
+  function scheduleTick() {
+    if (timerId !== null) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+    if (!receipt && (review || challenge)) {
+      timerId = setInterval(() => {
+        const node = document.getElementById("countdown");
+        const expiry = challenge ? challenge.expires_at : review && review.expires_at;
+        if (!node || !expiry) return;
+        const left = secondsLeft(expiry);
+        node.textContent = left === null ? "" : left > 0 ? "Expires in " + left + "s" : "Expired — review again";
+      }, 1000);
+    }
+  }
+
+  async function callTool(name, args) {
+    const res = await request("tools/call", { name, arguments: args });
+    if (res && res.isError) {
+      const err = res.structuredContent && res.structuredContent.error;
+      const e = new Error((err && err.message) || "Request rejected.");
+      e.code = (err && err.code) || "TOOL_ERROR";
+      throw e;
+    }
+    if (res && res.structuredContent) return res.structuredContent;
+    throw new Error("Host did not return structuredContent for " + name + ".");
+  }
+
+  function applyToolResult(payload) {
+    if (!payload || typeof payload !== "object") return;
+    if (payload.confirmation_id && Array.isArray(payload.items)) {
+      review = payload;
+      challenge = null;
+      receipt = null;
+      errorState = null;
+      lastDecision = null;
+      typedTotal = "";
+      render();
+      return;
+    }
+    if (payload.status === "additional_confirmation_required" && payload.challenge_id) {
+      challenge = payload;
+      lastDecision = null;
+      typedTotal = "";
+      errorState = null;
+      render();
+      return;
+    }
+    if (payload.status === "placed" || payload.status === "declined") {
+      receipt = payload;
+      challenge = null;
+      lastDecision = null;
+      errorState = null;
+      render();
+    }
+  }
+
+  async function loadPreview() {
+    if (busy) return;
+    busy = true;
+    errorState = null;
+    render();
+    try {
+      const data = await callTool("preview_order", { idempotency_key: makeKey() });
+      applyToolResult(data);
+    } catch (err) {
+      errorState = { code: err.code || "PREVIEW_FAILED", message: err.message || "Could not load preview.", retryable: false };
+    } finally {
+      busy = false;
+      render();
+    }
+  }
+
+  async function submitDecision(args, key) {
+    if (busy) return;
+    busy = true;
+    errorState = null;
+    lastDecision = { args, key };
+    render();
+    try {
+      const data = await callTool("place_order", Object.assign({}, args, { idempotency_key: key }));
+      applyToolResult(data);
+    } catch (err) {
+      const ambiguous = !err.code || err.code === "TOOL_ERROR" || err.code === "INTERNAL_ERROR";
+      errorState = {
+        code: err.code || "OUTCOME_UNKNOWN",
+        message: ambiguous
+          ? "Outcome uncertain. Retry the exact same decision or check your orders before trying again."
+          : err.message || "Decision rejected.",
+        retryable: ambiguous,
+      };
+      if (!ambiguous) lastDecision = null;
+    } finally {
+      busy = false;
+      render();
+    }
+  }
+
+  function renderTerms(data) {
+    const addr = data.delivery_address || {};
+    const items = el("div", { class: "section" });
+    for (const item of data.items || []) {
+      items.appendChild(
+        el("div", { class: "row" },
+          el("span", { text: item.quantity + "× " + (item.name || item.dish_id) }),
+          el("span", { text: formatRupees(item.line_total_paise) })
+        )
+      );
+    }
+    const totals = el("div", { class: "section" },
+      el("div", { class: "row" }, el("span", { text: "Subtotal" }), el("span", { text: formatRupees(data.subtotal_paise) })),
+      el("div", { class: "row" }, el("span", { text: "Delivery fee" }), el("span", { text: formatRupees(data.fees_paise) })),
+      el("div", { class: "row total" }, el("span", { text: "Total" }), el("span", { text: formatRupees(data.total_paise) })),
+      el("div", { class: "row" }, el("span", { text: "ETA" }), el("span", { text: data.eta_minutes + " min (by " + formatTime(data.estimated_delivery_time) + ")" }))
+    );
+    const meta = el("div", { class: "section" },
+      el("div", { class: "addr", text: "Deliver to: " + (addr.address_line || "") + (addr.city ? ", " + addr.city : "") }),
+      el("div", { class: "addr", text: "Diet: " + (data.diet || "") + ((data.excluded_allergens || []).length ? " · Excluded: " + data.excluded_allergens.join(", ") : "") })
+    );
+    const warnings = (data.warnings || []).length
+      ? el("ul", { class: "warnings" }, ...(data.warnings || []).map((w) => el("li", { text: String(w) })))
+      : null;
+    return [items, totals, meta, warnings];
+  }
+
+  function render() {
+    app.replaceChildren();
+    if (receipt) {
+      const placed = receipt.status === "placed";
+      app.appendChild(el("span", { class: "pill " + (placed ? "pill-ok" : "pill-warn"), text: placed ? "Order placed" : "Order declined" }));
+      app.appendChild(el("h1", { text: placed ? "Order confirmed" : "Review declined" }));
+      if (placed) {
+        app.appendChild(el("p", { class: "sub", text: formatRupees(receipt.total_paise) + " · Estimated by " + formatTime(receipt.estimated_delivery_time) }));
+        app.appendChild(el("div", { class: "addr", text: "Order ID: " + receipt.order_id }));
+        app.appendChild(el("p", { class: "note", text: "Simulated order only — no payment or delivery occurs. Keep checkout secrets out of chat." }));
+      } else {
+        app.appendChild(el("p", { class: "sub", text: "Your cart was kept unchanged." }));
+      }
+      scheduleTick();
+      return;
+    }
+
+    if (challenge && review) {
+      const exact = rupeesExact(challenge.total_paise);
+      const left = secondsLeft(challenge.expires_at);
+      app.appendChild(el("span", { class: "pill pill-warn", text: "Second approval required" }));
+      app.appendChild(el("h1", { text: "Confirm high-value total" }));
+      app.appendChild(el("p", { class: "sub", text: "Orders strictly above ₹2,000 require a second distinct confirmation. No order has been placed yet." }));
+      app.appendChild(el("div", { class: "row total" }, el("span", { text: "Exact total" }), el("span", { text: "₹" + exact })));
+      app.appendChild(el("div", { class: "addr", id: "countdown", text: left === null ? "" : left > 0 ? "Expires in " + left + "s" : "Expired — review again" }));
+      const label = el("label", { for: "confirm-total", text: "Enter " + exact + " to approve" });
+      const btnApprove = el("button", {
+        class: "btn-primary",
+        type: "button",
+        disabled: busy || typedTotal.trim() !== exact,
+        text: busy ? "Submitting…" : "Approve and place order",
+        onclick: () => submitDecision({
+          confirmation_id: review.confirmation_id,
+          action: "approve",
+          challenge_id: challenge.challenge_id,
+          approved_total_paise: challenge.total_paise,
+        }, makeKey()),
+      });
+      const input = el("input", {
+        id: "confirm-total",
+        type: "text",
+        inputmode: "decimal",
+        autocomplete: "off",
+        placeholder: exact,
+        value: typedTotal,
+        oninput: (ev) => {
+          typedTotal = ev.target.value;
+          btnApprove.disabled = busy || typedTotal.trim() !== exact;
+        },
+      });
+      const btnDecline = el("button", {
+        class: "btn-secondary",
+        type: "button",
+        disabled: busy,
+        text: "Decline",
+        onclick: () => submitDecision({ confirmation_id: review.confirmation_id, action: "decline" }, makeKey()),
+      });
+      app.appendChild(label);
+      app.appendChild(input);
+      if (errorState) {
+        app.appendChild(el("div", { class: "banner banner-err", text: errorState.code + ": " + errorState.message }));
+      }
+      const actions = el("div", { class: "actions" }, btnApprove, btnDecline);
+      if (errorState && errorState.retryable && lastDecision) {
+        actions.appendChild(el("button", {
+          class: "btn-secondary",
+          type: "button",
+          disabled: busy,
+          text: "Retry same decision",
+          onclick: () => submitDecision(lastDecision.args, lastDecision.key),
+        }));
+      }
+      app.appendChild(actions);
+      app.appendChild(el("p", { class: "note", text: "Approval IDs stay inside this checkout view and are never sent to the model." }));
+      scheduleTick();
+      return;
+    }
+
+    if (review) {
+      const left = secondsLeft(review.expires_at);
+      app.appendChild(el("span", { class: "pill pill-ok", text: "Review ready" }));
+      app.appendChild(el("h1", { text: (review.restaurant && review.restaurant.name) || "Order review" }));
+      app.appendChild(el("div", { class: "addr", id: "countdown", text: left === null ? "" : left > 0 ? "Expires in " + left + "s" : "Expired — review again" }));
+      for (const part of renderTerms(review)) if (part) app.appendChild(part);
+      if (review.requires_additional_confirmation) {
+        app.appendChild(el("div", { class: "banner banner-warn", text: "Total is above ₹2,000. Clicking Confirm order starts a second separate confirmation step." }));
+      }
+      if (errorState) {
+        app.appendChild(el("div", { class: "banner banner-err", text: errorState.code + ": " + errorState.message }));
+      }
+      const actions = el("div", { class: "actions" },
+        el("button", {
+          class: "btn-primary",
+          type: "button",
+          disabled: busy,
+          text: busy ? "Submitting…" : review.requires_additional_confirmation ? "Confirm order" : "Place order",
+          onclick: () => submitDecision({ confirmation_id: review.confirmation_id, action: "approve" }, makeKey()),
+        }),
+        el("button", {
+          class: "btn-secondary",
+          type: "button",
+          disabled: busy,
+          text: "Decline",
+          onclick: () => submitDecision({ confirmation_id: review.confirmation_id, action: "decline" }, makeKey()),
+        }),
+        el("button", {
+          class: "btn-secondary",
+          type: "button",
+          disabled: busy,
+          text: "Refresh review",
+          onclick: () => loadPreview(),
+        })
+      );
+      if (errorState && errorState.retryable && lastDecision) {
+        actions.appendChild(el("button", {
+          class: "btn-secondary",
+          type: "button",
+          disabled: busy,
+          text: "Retry same decision",
+          onclick: () => submitDecision(lastDecision.args, lastDecision.key),
+        }));
+      }
+      app.appendChild(actions);
+      app.appendChild(el("p", { class: "note", text: "Simulated order only. Confirmation IDs and your address stay outside model context." }));
+      scheduleTick();
+      return;
+    }
+
+    app.appendChild(el("h1", { text: "Twiggy Checkout" }));
+    app.appendChild(el("p", { class: "sub", text: busy ? "Loading fresh order review…" : "Review your active cart and approve placement here." }));
+    if (errorState) {
+      app.appendChild(el("div", { class: "banner banner-err", text: errorState.code + ": " + errorState.message }));
+    }
+    app.appendChild(el("div", { class: "actions" },
+      el("button", {
+        class: "btn-primary",
+        type: "button",
+        disabled: busy || !initialized,
+        text: busy ? "Loading…" : "Review cart",
+        onclick: () => loadPreview(),
+      })
+    ));
+    app.appendChild(el("p", { class: "note", text: "This embedded view keeps confirmation credentials and delivery details private from the assistant." }));
+    scheduleTick();
+  }
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;
+    const msg = event.data;
+    if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") return;
+    if (Object.prototype.hasOwnProperty.call(msg, "id") && pending.has(msg.id)) {
+      const entry = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) {
+        const e = new Error(msg.error.message || "Bridge error");
+        e.code = "BRIDGE_ERROR";
+        entry.reject(e);
+      } else {
+        entry.resolve(msg.result);
+      }
+      return;
+    }
+    if (msg.method === "ui/notifications/tool-result" && msg.params) {
+      const sc = msg.params.structuredContent;
+      if (sc) applyToolResult(sc);
+    } else if (msg.method === "ui/notifications/tool-cancelled") {
+      busy = false;
+      errorState = { code: "CANCELLED", message: "The host cancelled the request.", retryable: false };
+      render();
+    }
+  });
+
+  render();
+  request("ui/initialize", {
+    protocolVersion: PROTOCOL_VERSION,
+    appInfo: { name: "Twiggy Checkout", version: "1.0.0" },
+    appCapabilities: {},
+  }).then(() => {
+    initialized = true;
+    notify("ui/notifications/initialized");
+    render();
+    if (!review && !receipt) loadPreview();
+  }).catch(() => {
+    errorState = { code: "HOST_UNAVAILABLE", message: "This host does not support the MCP Apps bridge. Complete checkout in the Twiggy web app.", retryable: false };
+    render();
+  });
+})();
+</script>
+</body>
+</html>

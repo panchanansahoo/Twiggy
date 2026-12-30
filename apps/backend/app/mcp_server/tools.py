@@ -18,6 +18,7 @@ from app.guardrails.errors import Code, Denied
 from app.mcp_server import cart, catalog, orders
 from app.mcp_server import memories as mem_tools
 from app.mcp_server import preferences as memory
+from app.mcp_server.checkout_app import CHECKOUT_APP_URI
 from app.schemas import memory as mem_schema
 from app.schemas import preferences as pref
 from app.schemas.cart import AddItem, CartView
@@ -58,6 +59,7 @@ def tool[Command: BaseModel, Output: BaseModel](
     read: bool = False,
     destructive: bool = False,
     private: bool = False,
+    resource_uri: str | None = None,
 ) -> Tool:
     async def execute(service: CartService, args: dict[str, Any]) -> BaseModel:
         try:
@@ -72,6 +74,14 @@ def tool[Command: BaseModel, Output: BaseModel](
     # All successful results are objects, including the placement union.
     schema = _strip_titles(result.model_json_schema(mode="serialization"))
     schema.setdefault("type", "object")
+    meta: dict[str, Any] | None = None
+    if private or resource_uri is not None:
+        ui: dict[str, Any] = {}
+        if private:
+            ui["visibility"] = ["app"]
+        if resource_uri is not None:
+            ui["resourceUri"] = resource_uri
+        meta = {"ui": ui}
     definition = types.Tool(
         name=handler.__name__,
         description=description,
@@ -80,7 +90,7 @@ def tool[Command: BaseModel, Output: BaseModel](
         annotations=types.ToolAnnotations(
             readOnlyHint=read, destructiveHint=destructive, openWorldHint=False
         ),
-        **({"_meta": {"ui": {"visibility": ["app"]}}} if private else {}),
+        **({"_meta": meta} if meta is not None else {}),
     )
     return Tool(definition, execute)
 
@@ -189,17 +199,21 @@ def specifications() -> tuple[Tool, ...]:
             orders.preview_order,
             orders.Review,
             Preview,
-            "Trusted UI only. Review the cart and keep the expiring confirmation ID private.",
+            "Trusted UI only. Review the cart and keep the expiring confirmation ID private. "
+            "Unmediated assistants should direct users to checkout_url.",
             private=True,
+            resource_uri=CHECKOUT_APP_URI,
         ),
         tool(
             orders.place_order,
             orders.Decision,
             orders.Result,
             "Trusted UI only. Submit one explicit decision. Above ₹2,000 request a separate "
-            "approval with the challenge and exact paise.",
+            "approval with the challenge and exact paise. Unmediated assistants should direct "
+            "users to checkout_url.",
             destructive=True,
             private=True,
+            resource_uri=CHECKOUT_APP_URI,
         ),
         tool(
             orders.track_order,
@@ -246,7 +260,42 @@ def specifications() -> tuple[Tool, ...]:
     )
 
 
-def response(payload: dict[str, Any], *, failed: bool = False) -> types.CallToolResult:
+def _checkout_url(origins: tuple[str, ...]) -> str:
+    return f"{origins[0]}/checkout" if origins else "/checkout"
+
+
+def _handoff(
+    name: str, payload: dict[str, Any], checkout_url: str | None
+) -> tuple[str, str] | None:
+    if not checkout_url:
+        return None
+    if name == "preview_order":
+        return (
+            checkout_url,
+            "Complete approval and checkout in the Twiggy web app using your existing "
+            "account or token. Never paste tokens, confirmation IDs, or addresses into chat.",
+        )
+    if name == "place_order" and payload.get("status") == "additional_confirmation_required":
+        return (
+            checkout_url,
+            "Above ₹2,000 requires a second separate approval for the exact total in the "
+            "Twiggy web app or trusted UI. Never paste tokens or challenge IDs into chat.",
+        )
+    if name == "view_cart" and payload.get("items"):
+        return (
+            checkout_url,
+            "To review and place this order without exposing checkout secrets to a model, "
+            "direct the user to checkout_url.",
+        )
+    return None
+
+
+def response(
+    payload: dict[str, Any],
+    *,
+    failed: bool = False,
+    handoff: tuple[str, str] | None = None,
+) -> types.CallToolResult:
     # Structured results are for the authenticated host. Never repeat private
     # approval material or a delivery address in the model-facing fallback.
     public = {
@@ -254,6 +303,8 @@ def response(payload: dict[str, Any], *, failed: bool = False) -> types.CallTool
         for k, v in payload.items()
         if k not in {"confirmation_id", "challenge_id", "delivery_address", "offer_id"}
     }
+    if handoff is not None and not failed:
+        public["checkout_url"], public["next_action"] = handoff
     return types.CallToolResult(
         isError=failed,
         structuredContent=payload,
@@ -314,7 +365,9 @@ def register_tools(server: Server[Any, Request]) -> None:
                 )
                 result = await entry.execute(service, arguments)
                 outcome = "OK"
-                return response(result.model_dump(mode="json"))
+                payload = result.model_dump(mode="json")
+                handoff = _handoff(name, payload, _checkout_url(state.settings.cors_origins))
+                return response(payload, handoff=handoff)
         except Denied as denied:
             error = denied
             outcome = error.code.value
