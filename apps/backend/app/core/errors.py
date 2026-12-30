@@ -14,6 +14,12 @@ from app.core.observability import logger, request_id
 from app.guardrails.errors import Code, Denied
 
 
+class RateLimited(Exception):
+    def __init__(self, retry_after: int) -> None:
+        super().__init__("RATE_LIMITED")
+        self.retry_after = retry_after
+
+
 def error_response(
     status: int, code: str, message: str, headers: dict[str, str] | None = None
 ) -> JSONResponse:
@@ -76,6 +82,12 @@ def register_errors(app: FastAPI) -> None:
     async def policy_error(_: Request, exc: Denied) -> JSONResponse:
         return JSONResponse(
             {"error": {**exc.public(), "request_id": request_id.get()}}, status_code=exc.status
+        )
+
+    @app.exception_handler(RateLimited)
+    async def rate_limit_error(_: Request, exc: RateLimited) -> JSONResponse:
+        return error_response(
+            429, "RATE_LIMITED", "Too many requests", {"Retry-After": str(exc.retry_after)}
         )
 
     @app.exception_handler(HTTPException)

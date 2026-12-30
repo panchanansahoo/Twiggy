@@ -4,8 +4,9 @@ from fastapi import APIRouter, Depends, Header, Request
 
 from app.api.cart import Service
 from app.api.dependencies import protected
+from app.core.limits import require_password_limit
 from app.guardrails.errors import Code, Denied
-from app.schemas.orders import Placement, PlaceResult, Preview, PreviewRequest
+from app.schemas.orders import AccountPlacement, PlaceResult, Preview, PreviewRequest
 from app.services.orders import place_order, preview_order
 
 router = APIRouter(prefix="/api/orders", tags=["Checkout"], dependencies=protected)
@@ -32,6 +33,11 @@ async def preview(service: Service, key: Key, data: PreviewRequest | None = None
 
 
 @router.post("/place")
-async def place(data: Placement, service: Service, key: Key) -> PlaceResult:
+async def place(
+    request: Request, data: AccountPlacement, service: Service, key: Key
+) -> PlaceResult:
     """Approve one stage or decline. Use a fresh idempotency key per decision."""
-    return await place_order(service, data, key)
+    if data.current_password is not None:
+        await require_password_limit(request, "/api/orders/place:password")
+    service.passwords = request.app.state.passwords
+    return await place_order(service, data, key, current_password=data.current_password)

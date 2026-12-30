@@ -31,6 +31,12 @@ class Placement(Input):
         return self
 
 
+class AccountPlacement(Placement):
+    """REST-only placement accepting optional password step-up for non-eval > ₹2,000 orders."""
+
+    current_password: SecretStr | None = Field(None, min_length=1, max_length=256)
+
+
 class Destination(BaseModel):
     id: UUID
     address_line: str

@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     eval_limit_per_minute: int = Field(default=120, gt=0)
     confirmation_ttl_seconds: int = Field(default=300, ge=1, le=900)
     challenge_ttl_seconds: int = Field(default=90, ge=1, le=300)
+    high_value_password_step_up: bool = False
+    mcp_require_url_elicitation: bool = False
     order_worker_enabled: bool = True
     eval_cleanup_enabled: bool = True
     eval_cleanup_retention_seconds: int = Field(default=86400, ge=60, le=2592000)

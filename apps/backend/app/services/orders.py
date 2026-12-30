@@ -4,12 +4,14 @@ import hmac
 from datetime import timedelta
 from uuid import uuid4
 
+from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.security import digest
 from app.guardrails.errors import Code, Denied
 from app.models.commerce import Cart, CheckoutConfirmation, Order, OrderItem
+from app.models.identity import User
 from app.repositories.cart import Basket
 from app.schemas.orders import (
     Challenge,
@@ -178,7 +180,13 @@ async def _place(
     return _receipt(order, terms)
 
 
-async def _decide(service: CartService, data: Placement, key: str | None) -> PlaceResult:
+async def _decide(
+    service: CartService,
+    data: Placement,
+    key: str | None,
+    *,
+    current_password: SecretStr | None = None,
+) -> PlaceResult:
     ticket = await Ticket.acquire(service, key, data)
     row = await _locked(ticket, data.confirmation_id.get_secret_value())
     if ticket.previous:
@@ -210,14 +218,32 @@ async def _decide(service: CartService, data: Placement, key: str | None) -> Pla
         _challenge(row, data.challenge_id.get_secret_value())
         if data.approved_total_paise != terms.total_paise or now <= row.confirmed_at:
             raise Denied(Code.INVALID_CHALLENGE)
+        if (
+            service.config.high_value_password_step_up
+            and not service.owner.is_evaluation
+            and terms.requires_additional_confirmation
+        ):
+            if service.passwords is None or current_password is None:
+                raise Denied(Code.INVALID_APPROVAL)
+            encoded = await service.db.scalar(
+                select(User.password_hash).where(User.id == service.owner.user_id)
+            )
+            if not await service.passwords.matches(current_password, encoded):
+                raise Denied(Code.INVALID_APPROVAL)
         row.additional_confirmed_at = now
     return await _place(ticket, row, basket, result, terms)
 
 
-async def place_order(service: CartService, data: Placement, key: str | None) -> PlaceResult:
+async def place_order(
+    service: CartService,
+    data: Placement,
+    key: str | None,
+    *,
+    current_password: SecretStr | None = None,
+) -> PlaceResult:
     """Both REST and MCP commit the same placement transaction and handle closure races."""
     try:
-        result = await _decide(service, data, key)
+        result = await _decide(service, data, key, current_password=current_password)
         await service.db.commit()
         return result
     except IntegrityError as exc:

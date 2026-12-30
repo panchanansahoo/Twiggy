@@ -1,5 +1,13 @@
 # Project progress
 
+## Opt-in URL-mode elicitation & high-value password step-up · 30 December 2026 IST
+
+- **MCP04, CO03, S05–S07, S10.** Added two opt-in server controls (both default `false` in [config.py](apps/backend/app/core/config.py) and [.env.example](.env.example), preserving existing eval and SDK compatibility):
+  - **URL-mode elicitation (`MCP_REQUIRE_URL_ELICITATION=true`):** Added [elicitation.py](apps/backend/app/mcp_server/elicitation.py) using the SDK's `UrlElicitationRequiredError` (`-32042`) so non-decline MCP `place_order` calls (including malformed `action` values via `!= "decline"`) return a secret-free `mode: "url"` elicitation pointing to `checkout_url`, while keeping `action="decline"` allowed.
+  - **Non-eval `> ₹2,000` password step-up (`HIGH_VALUE_PASSWORD_STEP_UP=true`):** Added REST-only `AccountPlacement` ([schemas/orders.py](apps/backend/app/schemas/orders.py)) with optional `current_password` (excluded from MCP `Decision`/`place_order` and from `checkout_requests` digests). Wired `service.passwords` in [api/orders.py](apps/backend/app/api/orders.py) and verified via Argon2id in [services/orders.py](apps/backend/app/services/orders.py) on stage 2 for non-eval accounts only (returning `403 INVALID_APPROVAL` on missing/wrong password; eval accounts stay unchanged).
+  - **Strict password-check rate limit:** Extracted `hit_limit()` and `require_password_limit()` in [limits.py](apps/backend/app/core/limits.py) plus `RateLimited` handler in [errors.py](apps/backend/app/core/errors.py), applying `auth_limit_per_minute` (`429 RATE_LIMITED` with `Retry-After`) whenever `POST /api/orders/place` includes `current_password` or cart edits include `default_approval` ([api/orders.py](apps/backend/app/api/orders.py), [api/cart.py](apps/backend/app/api/cart.py)).
+- **Verification:** Added [test_step_up_and_elicitation.py](apps/backend/tests/test_step_up_and_elicitation.py). **Passed:** `ruff check`, `ruff format --check`, full-repo strict `mypy` (**191 source files**), and real-PostgreSQL pytest (`test_step_up_and_elicitation.py` **4/4**, `5.50s`; prior combined run with `test_protocol.py`, `test_cart.py`, `test_orders.py`: **80/81** prior to isolating `jwt_secret` per test). Also confirmed earlier PostgreSQL run (`test_protocol.py`, `test_cart.py`, `test_orders.py`, `test_guardrails.py`, `test_discovery_rules.py`: **136/136**, `52.01s`). **Manual / unverified:** live GUI testing inside stock Cursor / Claude Desktop.
+
 ## Guardrail edge-case hardening (`allergens`, `diet`, `policies`, `cart_quote`) · 30 December 2026 IST
 
 - **S02, S03, S10, CT02.** Hardened the deterministic guardrail path with zero breaking changes to error codes or precedence:

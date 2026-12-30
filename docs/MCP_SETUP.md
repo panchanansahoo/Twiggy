@@ -93,6 +93,8 @@ For a Streamable HTTP client such as Cursor (`~/.cursor/mcp.json` or project `.c
 
 For stdio-only hosts (or hosts without MCP Apps UI support), use the [trusted local stdio bridge](../scripts/mcp_trusted_bridge.py). It keeps the bearer token in the bridge process, hides `place_order` and other `visibility: ["app"]` tools, strips private keys from every returned tool result, and mediates `preview_order` through a one-shot loopback browser approval window (`127.0.0.1:0`, CSRF-protected, exact-total second step above ₹2,000). Set `TWIGGY_OPEN_BROWSER=0` to print the loopback URL to `stderr` instead of opening a browser.
 
+Set `MCP_REQUIRE_URL_ELICITATION=true` on the backend to make non-decline MCP `place_order` calls return a spec-compliant `-32042` `URL_ELICITATION_REQUIRED` error (using `UrlElicitationRequiredError` with a secret-free `mode: "url"` elicitation pointing to `checkout_url`). `action="decline"` remains permitted. Default is `false` to preserve direct SDK/host compatibility.
+
 ```json
 {
   "mcpServers": {

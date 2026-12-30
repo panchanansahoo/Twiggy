@@ -11,6 +11,7 @@ from app.api.dependencies import (
     protected,
     read_protected,
 )
+from app.core.limits import require_password_limit
 from app.guardrails.errors import Code, Denied
 from app.schemas.cart import AccountAdd, CartView, ChangeItem
 from app.services.cart import CartService
@@ -51,6 +52,8 @@ async def view_cart(service: ReadService) -> CartView:
 @router.post("/items")
 async def add_to_cart(data: AccountAdd, service: Service, request: Request) -> CartView:
     """Increment a line. Extra restrictions apply to this whole order."""
+    if data.default_approval is not None:
+        await require_password_limit(request, "/api/cart/default-approval:password")
     return await service.edit(
         data, approval=data.default_approval, passwords=request.app.state.passwords
     )
@@ -61,6 +64,8 @@ async def change_item(
     item_id: UUID, data: ChangeItem, service: Service, request: Request
 ) -> CartView:
     """Set the absolute quantity, replace the dish, or do both atomically."""
+    if data.default_approval is not None:
+        await require_password_limit(request, "/api/cart/default-approval:password")
     return await service.edit(
         data, item_id, approval=data.default_approval, passwords=request.app.state.passwords
     )

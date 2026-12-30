@@ -8,7 +8,7 @@ from time import perf_counter
 from typing import Any
 
 from fastapi import HTTPException, Request
-from mcp import types
+from mcp import McpError, types
 from mcp.server.lowlevel import Server
 from pydantic import BaseModel, ValidationError
 
@@ -19,6 +19,7 @@ from app.mcp_server import cart, catalog, orders
 from app.mcp_server import memories as mem_tools
 from app.mcp_server import preferences as memory
 from app.mcp_server.checkout_app import CHECKOUT_APP_URI
+from app.mcp_server.elicitation import url_elicitation_required_error
 from app.schemas import memory as mem_schema
 from app.schemas import preferences as pref
 from app.schemas.cart import AddItem, CartView
@@ -351,6 +352,18 @@ def register_tools(server: Server[Any, Request]) -> None:
             if request is None:
                 raise Denied(Code.NOT_FOUND)
             state = request.app.state
+            if (
+                state.settings.mcp_require_url_elicitation
+                and name == "place_order"
+                and arguments.get("action") != "decline"
+            ):
+                outcome = "URL_ELICITATION_REQUIRED"
+                raise url_elicitation_required_error(
+                    _checkout_url(state.settings.cors_origins),
+                    message=(
+                        "Complete approval out-of-band in Twiggy Checkout before placing the order."
+                    ),
+                )
             database: Database = state.database
             maker = database.autocommit_sessions if name in READ_ONLY_TOOLS else database.sessions
             async with maker() as db:
@@ -368,6 +381,8 @@ def register_tools(server: Server[Any, Request]) -> None:
                 payload = result.model_dump(mode="json")
                 handoff = _handoff(name, payload, _checkout_url(state.settings.cors_origins))
                 return response(payload, handoff=handoff)
+        except McpError:
+            raise
         except Denied as denied:
             error = denied
             outcome = error.code.value

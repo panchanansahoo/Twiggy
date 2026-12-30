@@ -58,7 +58,7 @@ For ₹2,001 the first decision returns the following shape. **There is no order
 }
 ```
 
-After the separate user decision, submit a new request with a **new key**. Both the challenge and exact integer paise amount are mandatory together. A challenge from a different preview fails, even for the same cart.
+After the separate user decision, submit a new request with a **new key**. Both the challenge and exact integer paise amount are mandatory together. A challenge from a different preview fails, even for the same cart. When `HIGH_VALUE_PASSWORD_STEP_UP=true` (default `false`), non-evaluation password accounts must also supply `current_password` over REST `POST /api/orders/place` (never accepted on MCP `place_order` or stored in `checkout_requests`); evaluation accounts have no password and remain unchanged. Requests supplying `current_password` (and cart `default_approval` edits) share the stricter `AUTH_LIMIT_PER_MINUTE` limit (`429 RATE_LIMITED` with `Retry-After`) before Argon2id verification.
 
 ```json
 {
