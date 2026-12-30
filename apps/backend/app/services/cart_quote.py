@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
+from app.guardrails.allergens import validate_declared_allergens
 from app.guardrails.availability import is_open
 from app.guardrails.budget import amounts, check_budget
 from app.guardrails.diet import strictest
@@ -61,6 +62,7 @@ async def quote(
         if problem:
             issues.append(problem)
         metadata.append((dish.veg_type, dish.jain_friendly, dish.declared_allergen_count))
+        canonical_tags = validate_declared_allergens(dish.declared_allergen_count, item.allergens)
         views.append(
             LineView(
                 id=line_id,
@@ -70,9 +72,7 @@ async def quote(
                 unit_price_paise=dish.price_paise,
                 line_total_paise=dish.price_paise * line.quantity,
                 prep_minutes=dish.prep_minutes,
-                allergens=sorted(item.allergens)
-                if dish.declared_allergen_count == len(item.allergens)
-                else None,
+                allergens=sorted(canonical_tags) if canonical_tags is not None else None,
             )
         )
 

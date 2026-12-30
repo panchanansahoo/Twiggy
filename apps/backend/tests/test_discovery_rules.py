@@ -21,6 +21,8 @@ def test_diet_matrix(diet: str, permitted: set[str]) -> None:
     for kind in ["veg", "egg", "nonveg", "unknown"]:
         assert accepts(diet, kind, False) == (kind in permitted)
         assert accepts(diet, kind, True) == (kind == "veg" and "jain" in permitted)
+    assert not accepts("veg", "veg", 1)  # type: ignore[arg-type]
+    assert not accepts("nonveg", "veg", 0)  # type: ignore[arg-type]
 
 
 def test_travel_distance_rounds_minutes_up() -> None:

@@ -1,5 +1,14 @@
 # Project progress
 
+## Guardrail edge-case hardening (`allergens`, `diet`, `policies`, `cart_quote`) · 30 December 2026 IST
+
+- **S02, S03, S10, CT02.** Hardened the deterministic guardrail path with zero breaking changes to error codes or precedence:
+  - [allergens.py](apps/backend/app/guardrails/allergens.py): Extracted `_normalize_group()` (rejecting `None`, `str`, `bytes`, and `dict` on **all three** inputs: `declared`, `profile`, and `additional`, not just `declared`), `validate_declared_allergens()` (returns canonical `frozenset[str]` once or `None`), and `check_exclusions()` (`check_allergens()` keeps its exact signature).
+  - [policies.py](apps/backend/app/guardrails/policies.py): Materializes `declared_tags` once so a single-pass iterator can no longer be exhausted before the `veg`/`egg`/`shellfish` contradiction check.
+  - [diet.py](apps/backend/app/guardrails/diet.py): Enforces `type(jain_friendly) is bool` inside `accepts()`.
+  - [cart_quote.py](apps/backend/app/services/cart_quote.py): Reuses `validate_declared_allergens()` when building `LineView.allergens`, preventing `True == 1`, duplicates, or unknown tags from exposing a non-`None` allergen list.
+- **Verification:** Extended [test_guardrails.py](apps/backend/tests/test_guardrails.py) and [test_discovery_rules.py](apps/backend/tests/test_discovery_rules.py). **Passed:** `ruff check`, `ruff format --check` (**6 files**), strict `mypy` (**6 source files**), and `pytest -q tests/test_guardrails.py tests/test_discovery_rules.py` (**59/59**, `0.12s`). **Not re-run (PostgreSQL offline on `127.0.0.1:5432`):** DB-backed cart/checkout/safety suites.
+
 ## Trusted local stdio MCP bridge (`scripts/mcp_trusted_bridge.py`) · 30 December 2026 IST
 
 - **MCP04, S05–S07, S10.** Added zero-new-dependency [mcp_trusted_bridge.py](scripts/mcp_trusted_bridge.py) for stdio-only MCP hosts and hosts without MCP Apps UI support:

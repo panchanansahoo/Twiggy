@@ -130,3 +130,27 @@ def test_incomplete_classification(kind: str, tags: list[str], count: int | None
         frozenset(tags),
     )
     assert food_policy(diner, item, None, []) == Code.SAFETY_INFORMATION_MISSING
+
+
+def test_allergens_rejects_bad_exclusion_containers_and_bool_counts() -> None:
+    assert check_allergens(True, ["egg"], [], []) == Code.SAFETY_INFORMATION_MISSING
+    assert check_allergens(1, "egg", [], []) == Code.SAFETY_INFORMATION_MISSING
+    assert check_allergens(1, ["peanut"], "peanut", []) == Code.SAFETY_INFORMATION_MISSING
+    assert check_allergens(1, ["peanut"], {"egg": True}, []) == Code.SAFETY_INFORMATION_MISSING
+    assert check_allergens(1, ["peanut"], [], {"peanut": True}) == Code.SAFETY_INFORMATION_MISSING
+    assert check_allergens(1, ["peanut"], [], None) == Code.SAFETY_INFORMATION_MISSING  # type: ignore[arg-type]
+
+
+def test_food_policy_handles_single_pass_allergen_iterator() -> None:
+    from app.guardrails.policies import food_policy
+    from app.models.catalog import City, Dish
+    from app.repositories.discovery import Customer, Item
+
+    diner = Customer(City(name="Test"), "veg", None, None, None, frozenset())
+    # Generator would be exhausted on a second iteration inside food_policy().
+    one_shot = (tag for tag in ["egg"])
+    item = Item(
+        Dish(is_available=True, veg_type="veg", jain_friendly=False, declared_allergen_count=1),
+        one_shot,  # type: ignore[arg-type]
+    )
+    assert food_policy(diner, item, None, []) == Code.SAFETY_INFORMATION_MISSING

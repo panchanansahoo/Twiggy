@@ -5,7 +5,11 @@ from app.guardrails.errors import Code, Denied
 
 
 def accepts(diet: str, veg_type: str, jain_friendly: bool) -> bool:
-    if diet not in DIETS or veg_type not in ("veg", "egg", "nonveg"):
+    if (
+        diet not in DIETS
+        or veg_type not in ("veg", "egg", "nonveg")
+        or type(jain_friendly) is not bool
+    ):
         return False
     if jain_friendly and veg_type != "veg":
         return False

@@ -2,8 +2,8 @@
 
 from collections.abc import Iterable
 
-from app.core.preferences import DIETS, allergen, to_paise
-from app.guardrails.allergens import check_allergens
+from app.core.preferences import DIETS, to_paise
+from app.guardrails.allergens import check_exclusions, validate_declared_allergens
 from app.guardrails.diet import accepts, strictest
 from app.guardrails.errors import Code, Denied
 from app.models.commerce import Cart
@@ -29,17 +29,17 @@ def food_policy(
         extra_diet is not None and not accepts(extra_diet, dish.veg_type, dish.jain_friendly)
     ):
         return Code.DIET_VIOLATION
-    conflict = check_allergens(
-        dish.declared_allergen_count, item.allergens, user.allergens, extra_allergens
-    )
+    declared_tags = validate_declared_allergens(dish.declared_allergen_count, item.allergens)
+    if declared_tags is None:
+        return Code.SAFETY_INFORMATION_MISSING
+    conflict = check_exclusions(declared_tags, user.allergens, extra_allergens)
     if conflict:
         return conflict
     # Conflicting classification and ingredient metadata cannot establish safety.
-    tags = {allergen(t) for t in item.allergens}
     if (
-        (dish.veg_type == "egg" and "egg" not in tags)
-        or (dish.veg_type == "veg" and "egg" in tags)
-        or (dish.veg_type != "nonveg" and "shellfish" in tags)
+        (dish.veg_type == "egg" and "egg" not in declared_tags)
+        or (dish.veg_type == "veg" and "egg" in declared_tags)
+        or (dish.veg_type != "nonveg" and "shellfish" in declared_tags)
     ):
         return Code.SAFETY_INFORMATION_MISSING
     return None
